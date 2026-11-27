@@ -21,14 +21,14 @@ struct FNavNode
 	int Z = 0;
 
 	UPROPERTY(VisibleAnywhere)
-	int parentX = -1;
+	int ParentX = -1;
 	UPROPERTY(VisibleAnywhere)
-	int parentY = -1;
+	int ParentY = -1;
 	UPROPERTY(VisibleAnywhere)
-	int parentZ = -1;
+	int ParentZ = -1;
 
 	UPROPERTY(VisibleAnywhere)
-	bool blocked = false;
+	bool bBlocked = false;
 
 	UPROPERTY(VisibleAnywhere)
 	float gCost = FLT_MAX;
@@ -38,24 +38,24 @@ struct FNavNode
 	float fCost = FLT_MAX;
 
 	UPROPERTY(VisibleAnywhere)
-	TArray<FVector> neighbors = TArray<FVector>();
+	TArray<FVector> Neighbors = TArray<FVector>();
 };
 
 //Same Node when they share one position
-inline bool operator==(const FNavNode& first, const FNavNode& second)
+inline bool operator==(const FNavNode& First, const FNavNode& Second)
 {
-	if (first.X == second.X && first.Y == second.Y && first.Z == second.Z) return true;
+	if (First.X == Second.X && First.Y == Second.Y && First.Z == Second.Z) return true;
 	return false;
 }
 
 //inverted < operator to see what has lower costs, one is lower when it has greater cost
-inline bool operator<(const FNavNode& first, const FNavNode& second)
+inline bool operator<(const FNavNode& First, const FNavNode& Second)
 {
-	return first.fCost > second.fCost;
+	return First.fCost > Second.fCost;
 }
 
 //inverted > operator to see what has lower costs, one is greater when it has lower cost
-inline bool operator>(const FNavNode& first, const FNavNode& second)
+inline bool operator>(const FNavNode& First, const FNavNode& Second)
 {
-	return first.fCost < second.fCost;
+	return First.fCost < Second.fCost;
 }

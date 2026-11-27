@@ -2,7 +2,6 @@
 
 #pragma once
 
-#include "CoreMinimal.h"
 #include "GameFramework/Volume.h"
 #include "NavNode.h"
 #include "HeightNavigationVolume.generated.h"
@@ -72,13 +71,13 @@ class NAVIGATIONGRID_API AHeightNavigationVolume : public AVolume
 
 	//Functions
 public:
-	void DrawBox(FVector pos, FColor color) const;
+	void DrawBox(const FVector& Pos, const FColor& Color) const;
 
 	//Grid Functions
 	UFUNCTION(BlueprintCallable, CallInEditor, Category = "Height Navigation Volume")
 	void GenerateNavNodeGrid();
 	void SetupNeighbors();
-	void GetNeighbors(FNavNode node, TArray<F_YLayer>& grid, TArray<FNavNode>& neighbors);
+	void GetNeighbors(const FNavNode& Node, const TArray<F_YLayer>& Grid, TArray<FNavNode>& Neighbors);
 	UFUNCTION(BlueprintCallable, Category = "Height Navigation Volume")
     FVector GetExtents() const;
 	UFUNCTION(BlueprintCallable, Category = "Height Navigation Volume")
@@ -93,11 +92,11 @@ public:
 	//Returns: An Array of Vector3 where the first position is the first Node to move to
 	//and the last position is the position you put in
 	UFUNCTION(BlueprintCallable, Category = "Height Navigation Volume", meta=(ExpandEnumAsExecs="ReturnValue"))
-	void GetPath(FVector startPos, AActor* startActor, FVector goalPos, AActor* goalActor, Get_Success& ReturnValue, TArray<FVector>& path);
-	TArray<FVector> TracePath(TArray<F_YLayer> grid, FNavNode goalNode);
-	float CalculateH(float x, float y, float z, FNavNode goal);
+	void GetPath(const FVector& StartPos, AActor* StartActor, const FVector& GoalPos, AActor* GoalActor, Get_Success& ReturnValue, TArray<FVector>& Path);
+	TArray<FVector> TracePath(TArray<F_YLayer> Grid, FNavNode GoalNode);
+	float CalculateH(float X, float Y, float Z, FNavNode Goal);
 	UFUNCTION(BlueprintCallable, Category = "Height Navigation Volume")
-	bool IsInsideVolume(FVector position) const;
+	bool IsInsideVolume(FVector Position) const;
 
 	UFUNCTION(CallInEditor, BlueprintCallable, Category = "Height Navigation Volume")
 	void ClearGrid();
@@ -105,71 +104,61 @@ public:
 	void ShowGrid();
 
 	//Is the position of the node inside the the boundaries or not
-	bool IsValid(FNavNode node) const;
-	bool IsValid(int x, int y, int z) const ;
+	bool IsNodeValid(const FNavNode& Node) const;
+	bool IsNodeValid(int X, int Y, int Z) const ;
 
 	//Is the position inside the grid unblocked and therefore able to be moved to
-	bool IsUnblocked(FNavNode node);
-	bool IsUnblocked(int x, int y, int z);
+	bool IsUnblocked(FNavNode Node);
+	bool IsUnblocked(int X, int Y, int Z);
 
 	//Is the given node at the same position as the goal Node
-	bool IsDestination(FNavNode node, FNavNode goal) const;
-	bool IsDestination(int x, int y, int z, FNavNode goal) const;
+	bool IsDestination(FNavNode Node, FNavNode Goal) const;
+	bool IsDestination(int X, int Y, int Z, FNavNode Goal) const;
 
 	//Takes the world position and sets it into context of the grid and
 	//returns a Node that as closest to the given point
-	FNavNode GetNodeFromPosition(FVector position, TArray<F_YLayer> grid);
+	FNavNode GetNodeFromPosition(FVector Position, TArray<F_YLayer> Grid);
 
 	//Converts the position of a Node to world position
-	FVector GetWorldPositionFromNode(FNavNode node) const;
+	FVector GetWorldPositionFromNode(FNavNode Node) const;
 
 	FVector GetGridSize() const;
-
-	void BeginPlay() override;
-
-	/*
-	//TEST FUNCTIONS!!!!
-	//UFUNCTION(CallInEditor, Category = "Height Navigation Volume", meta = (EditCondition = "showDebugSettings==true", EditConditionHides))
-	//void testAlgorithm();
-	//UFUNCTION(CallInEditor, Category = "Height Navigation Volume", meta = (EditCondition = "showDebugSettings==true", EditConditionHides))
-	//void showPath();
-	//UFUNCTION(CallInEditor, Category = "Height Navigation Volume", meta = (EditCondition = "showDebugSettings==true", EditConditionHides))
-	//void showTestedNotes();
-	//UFUNCTION(CallInEditor, Category = "Height Navigation Volume", meta = (EditCondition = "showDebugSettings==true", EditConditionHides))
-	//void showTestPositions();
-	*/
 
 	//Checks which nav grid fits for both given positions, returns null if there is no valid nav Grid for the given position
 	UFUNCTION(BlueprintCallable, meta=(WorldContext="WorldContext"), Category="Height Navigation Volume", BlueprintPure)
 	static AHeightNavigationVolume* EvaluateNavGrid(UObject* WorldContext, FVector StartPosition, FVector EndPosition);
-
+	
+protected:
+	void BeginPlay() override;
+	
+	
 	//Member
 public:
 	UPROPERTY(EditAnywhere, Category="Height Navigation Volume", meta=(Units="cm"), BlueprintReadOnly)
-	float distanceBetweenNodes = 800;
+	float DistanceBetweenNodes = 800;
 
 protected:
 	UPROPERTY(EditInstanceOnly, Category = "Height Navigation Volume")
-	bool showDebugSettings = false;
+	bool ShowDebugSettings = false;
 
 	//UPROPERTY(VisibleInstanceOnly, Category = "Height Navigation Volume", meta = (EditCondition = "showDebugSettings==true", EditConditionHides))
-	TArray<F_YLayer> navNodeGrid = TArray<F_YLayer>();
+	TArray<F_YLayer> NavNodeGrid = TArray<F_YLayer>();
 
-	UPROPERTY(VisibleInstanceOnly, Category = "Height Navigation Volume", meta = (EditCondition = "showDebugSettings==true", EditConditionHides))
-	FVector startPosition = FVector();
-	UPROPERTY(VisibleInstanceOnly, Category = "Height Navigation Volume", meta = (EditCondition = "showDebugSettings==true", EditConditionHides))
-	FVector endPosition = FVector();
-	UPROPERTY(VisibleInstanceOnly, Category = "Height Navigation Volume", meta = (EditCondition = "showDebugSettings==true", EditConditionHides))
-	FVector endNode = FVector();
+	UPROPERTY(VisibleInstanceOnly, Category = "Height Navigation Volume", meta = (EditCondition = "ShowDebugSettings==true", EditConditionHides))
+	FVector StartPosition = FVector();
+	UPROPERTY(VisibleInstanceOnly, Category = "Height Navigation Volume", meta = (EditCondition = "ShowDebugSettings==true", EditConditionHides))
+	FVector EndPosition = FVector();
+	UPROPERTY(VisibleInstanceOnly, Category = "Height Navigation Volume", meta = (EditCondition = "ShowDebugSettings==true", EditConditionHides))
+	FVector EndNode = FVector();
 
-	UPROPERTY(VisibleInstanceOnly, Category = "Height Navigation Volume", meta = (EditCondition = "showDebugSettings==true", EditConditionHides))
+	UPROPERTY(VisibleInstanceOnly, Category = "Height Navigation Volume", meta = (EditCondition = "ShowDebugSettings==true", EditConditionHides))
 	int xNodes{ 0 };
-	UPROPERTY(VisibleInstanceOnly, Category = "Height Navigation Volume", meta = (EditCondition = "showDebugSettings==true", EditConditionHides))
+	UPROPERTY(VisibleInstanceOnly, Category = "Height Navigation Volume", meta = (EditCondition = "ShowDebugSettings==true", EditConditionHides))
 	int yNodes{ 0 };
-	UPROPERTY(VisibleInstanceOnly, Category = "Height Navigation Volume", meta = (EditCondition = "showDebugSettings==true", EditConditionHides))
+	UPROPERTY(VisibleInstanceOnly, Category = "Height Navigation Volume", meta = (EditCondition = "ShowDebugSettings==true", EditConditionHides))
     int zNodes{ 0 };
 
-	UPROPERTY(VisibleInstanceOnly, Category = "Height Navigation Volume", meta = (EditCondition = "showDebugSettings==true", EditConditionHides))
+	UPROPERTY(VisibleInstanceOnly, Category = "Height Navigation Volume", meta = (EditCondition = "ShowDebugSettings==true", EditConditionHides))
 	TArray<AHeightNavigationVolume*> overlappingVolumes = TArray<AHeightNavigationVolume*>();
 
 	//UPROPERTY(VisibleInstanceOnly, Category = "Height Navigation Volume", meta = (EditCondition = "showDebugSettings==true", EditConditionHides))
