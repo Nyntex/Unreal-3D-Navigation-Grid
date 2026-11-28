@@ -52,11 +52,18 @@ void ULAMoveToLocationOrActor3D::MoveToActorOrLocation3D(APawn* WorldContext, FL
 
 void ULAMoveToLocationOrActor3D::Stop3DMovement(APawn* WorldContext)
 {
-	if (!WorldContext->IsValidLowLevel()) return;
+	if (!IsValid(WorldContext))
+	{
+		return;
+	}
 
 	for(TPair<APawn*, FLatentMoveToActorOrLocation3D*>& Pair : MoveToLocationOrActor3DStatics::CurrentMovingPawns)
 	{
-		if (!Pair.Key) return;
+		if (!IsValid(Pair.Key) ||
+			!Pair.Value)
+		{
+			continue;
+		}
 
 		if (Pair.Key == WorldContext)
 		{

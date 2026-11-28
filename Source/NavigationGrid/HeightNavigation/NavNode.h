@@ -14,18 +14,18 @@ struct FNavNode
 	GENERATED_BODY()
 
 	UPROPERTY(VisibleAnywhere)
-	int X = 0;
+	int32 X = 0;
 	UPROPERTY(VisibleAnywhere)
-	int Y = 0;
+	int32 Y = 0;
 	UPROPERTY(VisibleAnywhere)
-	int Z = 0;
+	int32 Z = 0;
 
 	UPROPERTY(VisibleAnywhere)
-	int ParentX = -1;
+	int32 ParentX = -1;
 	UPROPERTY(VisibleAnywhere)
-	int ParentY = -1;
+	int32 ParentY = -1;
 	UPROPERTY(VisibleAnywhere)
-	int ParentZ = -1;
+	int32 ParentZ = -1;
 
 	UPROPERTY(VisibleAnywhere)
 	bool bBlocked = false;
