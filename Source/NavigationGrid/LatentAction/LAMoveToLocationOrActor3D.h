@@ -46,8 +46,8 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, DisplayName="Latent Move to Location or Actor 3D",meta=(WorldContext = "WorldContext", Latent, LatentInfo = "LatentInfo", 
 		ExpandEnumAsExecs = "InputPins,OutputPins"), Category = "Navigation Grid | Latent")
-	static void MoveToActorOrLocation3D(APawn* WorldContext, FLatentActionInfo LatentInfo, EMoveInputPins InputPins, 
-		EMoveOutputPins& OutputPins, FVector MoveLocation, FVector& CurrentMoveDirection);
+	static void MoveToActorOrLocation3D(APawn* WorldContext, const FLatentActionInfo& LatentInfo, EMoveInputPins InputPins, 
+		EMoveOutputPins& OutputPins, const FVector& MoveLocation, FVector& CurrentMoveDirection);
 
 	UFUNCTION(BlueprintCallable, meta = (WorldContext = "WorldContext"))
 	static void Stop3DMovement(APawn* WorldContext);
@@ -71,8 +71,8 @@ public:
 
 	EMoveOutputPins& Output;
 
-	FLatentMoveToActorOrLocation3D(FLatentActionInfo& LatentInfo, EMoveOutputPins& OutputPins, APawn* WorldContext,
-		FVector MoveLocation, FVector& CurrentMoveDirection)
+	FLatentMoveToActorOrLocation3D(const FLatentActionInfo& LatentInfo, EMoveOutputPins& OutputPins, APawn* WorldContext,
+		const FVector& MoveLocation, FVector& CurrentMoveDirection)
 			: MovementTarget(WorldContext), MoveLocation(MoveLocation), CurrentMoveDirection(CurrentMoveDirection), LatentActionInfo(LatentInfo), Output(OutputPins)
 	{
 		Output = EMoveOutputPins::OnStarted;

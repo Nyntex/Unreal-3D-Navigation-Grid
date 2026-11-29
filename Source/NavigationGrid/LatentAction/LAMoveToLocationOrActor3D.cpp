@@ -11,8 +11,8 @@
 
 #define ResponseLatentInfo LatentActionInfo.ExecutionFunction, LatentActionInfo.Linkage, LatentActionInfo.CallbackTarget
 
-void ULAMoveToLocationOrActor3D::MoveToActorOrLocation3D(APawn* WorldContext, FLatentActionInfo LatentInfo,
-	EMoveInputPins InputPins, EMoveOutputPins& OutputPins, FVector MoveLocation, FVector& CurrentMoveDirection)
+void ULAMoveToLocationOrActor3D::MoveToActorOrLocation3D(APawn* WorldContext, const FLatentActionInfo& LatentInfo,
+	EMoveInputPins InputPins, EMoveOutputPins& OutputPins, const FVector& MoveLocation, FVector& CurrentMoveDirection)
 {
 	UWorld* World = GEngine->GetWorldFromContextObject(WorldContext, EGetWorldErrorMode::ReturnNull);
 
