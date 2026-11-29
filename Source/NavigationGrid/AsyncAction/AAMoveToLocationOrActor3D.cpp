@@ -36,10 +36,10 @@ void UAAMoveToLocationOrActor3D::Activate()
 	
 	Super::Activate();
 	
-	World = GEngine->GetWorldFromContextObject(MovingTarget, EGetWorldErrorMode::ReturnNull);
+	World = IsValid(MovingTarget) ? MovingTarget->GetWorld() : nullptr;
 
 #if WITH_EDITOR
-	if(World == nullptr && GEditor != nullptr)
+	if(!IsValid(World) && GEditor != nullptr)
 	{
 		World = GEditor->GetEditorWorldContext().World();
 	}

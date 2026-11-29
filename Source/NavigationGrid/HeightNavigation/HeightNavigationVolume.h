@@ -138,10 +138,8 @@ struct FGridInfo
 	}
 };
 
-/**
- * 
- */
-UCLASS()
+
+UCLASS(HideCategories=(BrushSettings))
 class NAVIGATIONGRID_API AHeightNavigationVolume : public AVolume
 {
 	GENERATED_BODY()
@@ -149,6 +147,7 @@ class NAVIGATIONGRID_API AHeightNavigationVolume : public AVolume
 	typedef TArray<F_YLayer> FGrid;
 	//Functions
 public:
+	AHeightNavigationVolume(const FObjectInitializer& Initializer);
 	
 	void DrawBox(const FVector& Pos, const FColor& Color) const;
 
@@ -231,7 +230,7 @@ protected:
 	bool ShowDebugSettings = false;
 
 	//UPROPERTY(VisibleInstanceOnly, Category = "Height Navigation Volume", meta = (EditCondition = "showDebugSettings==true", EditConditionHides))
-	TArray<F_YLayer> NavNodeGrid = FGrid();
+	FGrid NavNodeGrid = FGrid();
 	TArray<FVector> UnblockedNodes = {};
 
 	UPROPERTY(VisibleInstanceOnly, Category = "Height Navigation Volume", meta = (EditCondition = "ShowDebugSettings==true", EditConditionHides))

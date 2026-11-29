@@ -6,6 +6,7 @@
 #include "NavigationGrid/HeightNavigation/HeightNavigationVolume.h"
 #include "Kismet/KismetMathLibrary.h"
 #include "NavigationGrid/MoveToLocationOrActor3DStatics.h"
+#include "NavigationGrid/NavigationGrid.h"
 
 
 #define ResponseLatentInfo LatentActionInfo.ExecutionFunction, LatentActionInfo.Linkage, LatentActionInfo.CallbackTarget
@@ -24,7 +25,7 @@ void ULAMoveToLocationOrActor3D::MoveToActorOrLocation3D(APawn* WorldContext, FL
 
 	if(World == nullptr)
 	{
-		UE_LOG(LogTemp, Error, TEXT("Latent Move To Actor or Location Failed - No world available!!!"));
+		UE_LOG(LogNavigationGrid, Error, TEXT("Latent Move To Actor or Location Failed - No world available!!!"));
 		return;
 	}
 
@@ -115,7 +116,7 @@ void FLatentMoveToActorOrLocation3D::UpdateOperation(FLatentResponse& Response)
 			GEditor->AddOnScreenDebugMessage(INDEX_NONE, 5, FColor::Red, 
 				TEXT("Latent Move To Actor or Location Failed - No path available!"));
 #endif
-			UE_LOG(LogTemp, Error, TEXT("Latent Move To Actor or Location Failed - No path available!"));
+			UE_LOG(LogNavigationGrid, Error, TEXT("Latent Move To Actor or Location Failed - No path available!"));
 			return;
 		}
 
@@ -144,7 +145,7 @@ void FLatentMoveToActorOrLocation3D::UpdateOperation(FLatentResponse& Response)
 		DrawDebugBox(MovementTarget->GetWorld(), MoveLocation, FVector(150, 150, 150), FColor::Black, false, 10, 0, 25);
 		DrawDebugBox(MovementTarget->GetWorld(), MoveLocation, FVector(300, 300,300), FColor::Black, false, 10, 0, 25);
 #endif
-		UE_LOG(LogTemp, Error, TEXT("Latent Move To Actor or Location Failed - Path went missing during execution!"));
+		UE_LOG(LogNavigationGrid, Error, TEXT("Latent Move To Actor or Location Failed - Path went missing during execution!"));
 
 		return;
 	}
@@ -177,7 +178,7 @@ void FLatentMoveToActorOrLocation3D::GetNewPath()
 		GEditor->AddOnScreenDebugMessage(INDEX_NONE, 5, FColor::Red,
 			TEXT("Positions do not fit into any one Height Navigation Volume."));
 #endif
-		UE_LOG(LogTemp, Error, TEXT("Positions do not fit into any one Height Navigation Volume."));
+		UE_LOG(LogNavigationGrid, Error, TEXT("Positions do not fit into any one Height Navigation Volume."));
 		Output = EMoveOutputPins::OnFailed;
 		return;
 	}
@@ -302,7 +303,7 @@ bool FLatentMoveToActorOrLocation3D::PathValidationCheck(int Try)
 		GEditor->AddOnScreenDebugMessage(INDEX_NONE, 5, FColor::Red,
 			TEXT("Tried to receive a new path to target location. Try ") + FString::SanitizeFloat(Try) + TEXT(" ."));
 #endif
-		UE_LOG(LogTemp, Error, TEXT("Tried to receive a new path to target location. Try %d."), Try);
+		UE_LOG(LogNavigationGrid, Error, TEXT("Tried to receive a new path to target location. Try %d."), Try);
 	}
 
 	if (Try >= 3) return Valid;

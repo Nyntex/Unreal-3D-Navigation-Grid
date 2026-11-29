@@ -10,11 +10,21 @@
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetMathLibrary.h"
 #include "Kismet/KismetSystemLibrary.h"
+#include "NavigationGrid/NavigationGrid.h"
 
+
+AHeightNavigationVolume::AHeightNavigationVolume(const FObjectInitializer& Initializer)
+    : Super(Initializer)
+{
+    PrimaryActorTick.bCanEverTick = false;
+}
 
 void AHeightNavigationVolume::DrawBox(const FVector& Pos, const FColor& Color) const
 {
-    DrawDebugBox(GetWorld(), Pos, FVector(25, 25, 25), Color, false, 4, 0, 15);
+#if !UE_BUILD_SHIPPING
+    static FVector Size = FVector(25, 25, 25);
+    DrawDebugBox(GetWorld(), Pos, Size, Color, false, 4, 0, 15);
+#endif
 }
 
 void AHeightNavigationVolume::GenerateNavNodeGrid()
@@ -28,6 +38,7 @@ void AHeightNavigationVolume::GenerateNavNodeGrid()
     EndPosition =  GetActorLocation() + GetTransform().TransformVectorNoScale(GetExtents());
 
     //Reserving space for less resizing, since we already know the size of all 3 arrays
+    FGridInfo GridInfo = MakeGridInfo();
     NavNodeGrid.Reserve(xNodes);
     for (int X = 0; X < xNodes; ++X)
     {
@@ -45,11 +56,12 @@ void AHeightNavigationVolume::GenerateNavNodeGrid()
                 Node.Z = Z;
 
                 TArray<AActor*> CollidingActors;
-                if (UKismetSystemLibrary::BoxOverlapActors(this, GetWorldPositionFromNode(Node, MakeGridInfo()), FVector(DistanceBetweenNodes / 4), { ObjectTypeQuery1, ObjectTypeQuery2 }, nullptr, { this }, CollidingActors))
+                FVector NodeWorldPosition = GetWorldPositionFromNode(Node, GridInfo);
+                if (UKismetSystemLibrary::BoxOverlapActors(this, NodeWorldPosition, FVector(DistanceBetweenNodes / 4), { ObjectTypeQuery1, ObjectTypeQuery2 }, nullptr, { this }, CollidingActors))
                 {
                     Node.bBlocked = true;
 #if WITH_EDITOR
-                    DrawDebugBox(GetWorld(), GetWorldPositionFromNode(Node, MakeGridInfo()), FVector(DistanceBetweenNodes / 4), FColor::Red, false, 5);
+                    DrawDebugBox(GetWorld(), NodeWorldPosition, FVector(DistanceBetweenNodes / 4), FColor::Red, false, 5);
 #endif
                 }
 
@@ -422,7 +434,7 @@ FNavNode AHeightNavigationVolume::GetNodeFromPosition(const FVector& Position, c
     GEditor->AddOnScreenDebugMessage(INDEX_NONE, 5, FColor::Red,
         TEXT("NavGrid GetNodeFromPosition - Nearest node is not actually valid!"));
 #endif
-    UE_LOG(LogTemp, Error, TEXT("NavGrid GetNodeFromPosition - Nearest node is not actually valid!"));
+    UE_LOG(LogNavigationGrid, Error, TEXT("NavGrid GetNodeFromPosition - Nearest node is not actually valid!"));
 
     //This shouldn't happen too often, usually the target should be on a valid position
     //This just confirms, that we receive a valid position
@@ -507,7 +519,7 @@ FNavNode AHeightNavigationVolume::GetNodeFromPosition(const FVector& Position, c
         TEXT("NavGrid GetNodeFromPosition - Node is still blocked"));
 #endif
     if (ClosestNode.bBlocked)
-        UE_LOG(LogTemp, Error, TEXT("NavGrid GetNodeFromPosition - Node is still blocked"));
+        UE_LOG(LogNavigationGrid, Error, TEXT("NavGrid GetNodeFromPosition - Node is still blocked"));
 
     return ClosestNode;
 }
