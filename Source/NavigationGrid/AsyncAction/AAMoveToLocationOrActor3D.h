@@ -15,8 +15,11 @@ class NAVIGATIONGRID_API UAAMoveToLocationOrActor3D : public UBlueprintAsyncActi
 	GENERATED_BODY()
 	
 public:
-	UFUNCTION(BlueprintCallable, DisplayName="Async Action Move to Location or Actor 3D" ,meta = (WorldContext = "WorldContext", BlueprintInternalUseOnly = "true"), Category = "Navigation Grid | Async Action")
-	static UAAMoveToLocationOrActor3D* MoveToLocationOrActor3D(APawn* WorldContext, FVector Location);
+	DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FAsyncMoveToLocationOrActor3DSignature, UAAMoveToLocationOrActor3D*, AsyncAction);
+	FAsyncMoveToLocationOrActor3DSignature FinishedDelegate;
+	
+	UFUNCTION(BlueprintCallable, DisplayName="Async Action Move to Location or Actor 3D" ,meta = (WorldContext = "WorldContext", AutoCreateRefTerm="Location"), Category = "Navigation Grid | Async Action")
+	static UAAMoveToLocationOrActor3D* MoveToLocationOrActor3D(const UObject* WorldContext, APawn* Pawn, FVector Location);
 
 	//Should fire every tick right after the move command has been given
 	UPROPERTY(BlueprintReadOnly, Category= "Move to Location or Actor 3D", BlueprintAssignable)
@@ -31,13 +34,11 @@ public:
 	UPROPERTY(BlueprintReadOnly, Category = "Move to Location or Actor 3D", BlueprintAssignable)
 	FMoveToLocationOrActor3DOutputPin OnFailed;
 
-private:
 	//Starts the action, automatically called when blueprint node is called
 	virtual void Activate() override;
-
 public:
 	UPROPERTY(BlueprintReadOnly, Category = "Move to Location or Actor 3D")
-	FVector LocationToMoveTo = FVector::Zero();
+	FVector LocationToMoveTo = FVector::ZeroVector;
 
 
 public:
@@ -62,7 +63,7 @@ public:
 		return false;
 	}
 
-private:
+protected:
 	void UpdateMove(float DeltaTime);
 
 	//Clean up the action object
@@ -70,6 +71,6 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<APawn> MovingTarget;
-	UPROPERTY()
-	TObjectPtr<UWorld> World;
+	
+	friend class UHeightNavigationWorldSubsystem;
 };

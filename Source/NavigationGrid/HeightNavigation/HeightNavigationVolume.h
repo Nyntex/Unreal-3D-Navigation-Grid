@@ -88,18 +88,21 @@ struct FGridInfo
 		GridEndPosition = Other.GridEndPosition;
 		DistanceBetweenNodes = Other.DistanceBetweenNodes;
 		GridPtr = Other.GridPtr;
+		bValid = Other.bValid;
 		
 		return *this;
 	}
 	
 	FGridInfo(const FGridInfo& Other)
 		: Nodes(Other.Nodes), GridTransform(Other.GridTransform), Extents(Other.Extents), GridStartPosition(Other.GridStartPosition), 
-		GridEndPosition(Other.GridEndPosition), DistanceBetweenNodes(Other.DistanceBetweenNodes), GridPtr(Other.GridPtr)
+		GridEndPosition(Other.GridEndPosition), DistanceBetweenNodes(Other.DistanceBetweenNodes), GridPtr(Other.GridPtr), bValid(Other.bValid)
 	{}
 	
 	FGridInfo(const FVector& InNodes, const FTransform& InTransform, const FVector& InExtents, const FVector& InStartPosition, const FVector& InEndPosition, float InDistance, const TArray<F_YLayer>* InGrid)
 		: Nodes(InNodes), GridTransform(InTransform), Extents(InExtents), GridStartPosition(InStartPosition), GridEndPosition(InEndPosition), DistanceBetweenNodes(InDistance), GridPtr(InGrid)
-	{}
+	{
+		bValid = GridPtr ? true : false;
+	}
 	
 	FVector Nodes = FVector::ZeroVector;
 	
@@ -114,6 +117,8 @@ struct FGridInfo
 	float DistanceBetweenNodes = 800.f;
 	
 	const TArray<F_YLayer>* GridPtr = nullptr;
+	
+	bool bValid = false;
 	
 	const TArray<F_YLayer>& Grid() const
 	{
@@ -202,6 +207,8 @@ public:
 	static int32 GetGridHeight(const FGrid& Grid);
 	static FVector GetGridSize(const FGrid& Grid);
 	
+	const FGridInfo& GetGridInfo();
+	
 	//Takes the world position and sets it into context of the grid and
 	//returns a Node that as closest to the given point
 	static FNavNode GetNodeFromPosition(const FVector& Position, const FGridInfo& GridInfo);
@@ -210,16 +217,17 @@ public:
 	
 	static FVector GetWorldPositionFromNode(const FNavNode& Node, const FGridInfo& GridInfo);
 	FVector GetWorldPositionFromNode(const FNavNode& Node) const;
-
-	//Checks which nav grid fits for both given positions, returns null if there is no valid nav Grid for the given position
-	UFUNCTION(BlueprintCallable, meta=(WorldContext="WorldContext"), Category="Height Navigation Volume", BlueprintPure)
-	static AHeightNavigationVolume* EvaluateNavGrid(UObject* WorldContext, const FVector& StartPosition, const FVector& EndPosition);
 	
+	virtual void PostInitializeComponents() override;
 protected:
-	void BeginPlay() override;
+	virtual void BeginPlay() override;
 	
 	UFUNCTION(BlueprintCallable, BlueprintPure, Category="Height Navigation Volume")
 	FGridInfo MakeGridInfo() const;
+	void EnsureGridInfoIsSet();
+	//updates the grid info for when data gets invalidated (Later when using dynamic colliders)
+	void UpdateGridInfo();
+	
 	//Member
 public:
 	UPROPERTY(EditAnywhere, Category="Height Navigation Volume", meta=(Units="cm"), BlueprintReadOnly)
@@ -231,6 +239,7 @@ protected:
 
 	//UPROPERTY(VisibleInstanceOnly, Category = "Height Navigation Volume", meta = (EditCondition = "showDebugSettings==true", EditConditionHides))
 	FGrid NavNodeGrid = FGrid();
+	FGridInfo GridInfo {};
 	TArray<FVector> UnblockedNodes = {};
 
 	UPROPERTY(VisibleInstanceOnly, Category = "Height Navigation Volume", meta = (EditCondition = "ShowDebugSettings==true", EditConditionHides))

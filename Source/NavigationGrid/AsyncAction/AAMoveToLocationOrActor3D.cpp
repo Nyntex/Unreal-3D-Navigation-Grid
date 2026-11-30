@@ -3,31 +3,28 @@
 
 #include "AAMoveToLocationOrActor3D.h"
 
-#include "NavigationGrid/MoveToLocationOrActor3DStatics.h"
+#include "NavigationGrid/NavigationGrid.h"
+#include "NavigationGrid/Subsystem/HeightNavigationWorldSubsystem.h"
 
-UAAMoveToLocationOrActor3D* UAAMoveToLocationOrActor3D::MoveToLocationOrActor3D(APawn* WorldContext, FVector Location)
+UAAMoveToLocationOrActor3D* UAAMoveToLocationOrActor3D::MoveToLocationOrActor3D(const UObject* WorldContext, APawn* Pawn, FVector Location)
 {
 	UAAMoveToLocationOrActor3D* Action = NewObject<UAAMoveToLocationOrActor3D>();
-	Action->MovingTarget = WorldContext;
+	Action->MovingTarget = Pawn;
 	Action->LocationToMoveTo = Location;
 
-	UAAMoveToLocationOrActor3D** FoundObject = MoveToLocationOrActor3DStatics::CurrentMovingObjects.Find(WorldContext);
-
-	if(FoundObject && *FoundObject)
+	if (UHeightNavigationWorldSubsystem::IsPawnBeingMoved(Pawn))
 	{
-		(*FoundObject)->CancelMovement();
-		MoveToLocationOrActor3DStatics::CurrentMovingObjects.Remove(WorldContext);
+		UHeightNavigationWorldSubsystem::Cancel3DMovement(WorldContext, Pawn);
 	}
-
-	MoveToLocationOrActor3DStatics::CurrentMovingObjects.Emplace(WorldContext, Action);
+	
+	UHeightNavigationWorldSubsystem::AddMovingPawn(Pawn, Action);
 
 	return Action;
 }
 
 void UAAMoveToLocationOrActor3D::Activate()
 {
-	if (!IsValid(GEngine) ||
-		!IsValid(MovingTarget))
+	if (!IsValid(MovingTarget))
 	{
 		OnFailed.Broadcast();
 		FinishMovement();
@@ -35,22 +32,6 @@ void UAAMoveToLocationOrActor3D::Activate()
 	}
 	
 	Super::Activate();
-	
-	World = IsValid(MovingTarget) ? MovingTarget->GetWorld() : nullptr;
-
-#if WITH_EDITOR
-	if(!IsValid(World) && GEditor != nullptr)
-	{
-		World = GEditor->GetEditorWorldContext().World();
-	}
-#endif
-
-	if(!IsValid(World))
-	{
-		OnFailed.Broadcast();
-		FinishMovement();
-		return;
-	}
 }
 
 void UAAMoveToLocationOrActor3D::CancelMovement()
@@ -61,7 +42,7 @@ void UAAMoveToLocationOrActor3D::CancelMovement()
 
 void UAAMoveToLocationOrActor3D::Tick(float DeltaTime)
 {
-	if (!!IsValid(MovingTarget) || !IsValid(World))
+	if (!IsValid(MovingTarget))
 	{
 		return;
 	}
@@ -72,13 +53,12 @@ void UAAMoveToLocationOrActor3D::Tick(float DeltaTime)
 
 void UAAMoveToLocationOrActor3D::UpdateMove(float DeltaTime)
 {
-
+	UE_LOG(LogNavigationGrid, VeryVerbose, TEXT("[UAAMoveToLocationOrActor3D::UpdateMove] - Still todo"));
 }
 
 void UAAMoveToLocationOrActor3D::FinishMovement()
 {
-	MoveToLocationOrActor3DStatics::CurrentMovingObjects.Remove(MovingTarget);
+	FinishedDelegate.Broadcast(this);
 	MovingTarget = nullptr;
-	World = nullptr;
 	SetReadyToDestroy();
 }

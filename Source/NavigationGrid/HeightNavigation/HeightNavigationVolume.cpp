@@ -11,6 +11,7 @@
 #include "Kismet/KismetMathLibrary.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "NavigationGrid/NavigationGrid.h"
+#include "NavigationGrid/Subsystem/HeightNavigationWorldSubsystem.h"
 
 
 AHeightNavigationVolume::AHeightNavigationVolume(const FObjectInitializer& Initializer)
@@ -38,7 +39,7 @@ void AHeightNavigationVolume::GenerateNavNodeGrid()
     EndPosition =  GetActorLocation() + GetTransform().TransformVectorNoScale(GetExtents());
 
     //Reserving space for less resizing, since we already know the size of all 3 arrays
-    FGridInfo GridInfo = MakeGridInfo();
+    EnsureGridInfoIsSet();
     NavNodeGrid.Reserve(xNodes);
     for (int X = 0; X < xNodes; ++X)
     {
@@ -93,6 +94,7 @@ void AHeightNavigationVolume::SetupNeighbors()
 
     TArray<FNavNode> Neighbors = TArray<FNavNode>();
 
+    EnsureGridInfoIsSet();
     for (int32 X = 0; X < xNodes; ++X)
     {
         for (int32 Y = 0; Y < yNodes; ++Y)
@@ -102,13 +104,13 @@ void AHeightNavigationVolume::SetupNeighbors()
                 Neighbors.Empty();
                 GetNeighbors(NavNodeGrid[X][Y][Z], NavNodeGrid, Neighbors);
 
-                FVector Start = GetWorldPositionFromNode(NavNodeGrid[X][Y][Z], MakeGridInfo());
+                FVector Start = GetWorldPositionFromNode(NavNodeGrid[X][Y][Z], GridInfo);
                 for(const FNavNode& Neighbor : Neighbors)
                 {
                     
                     TRACE_CPUPROFILER_EVENT_SCOPE_STR("AHeightNavigationVolume::SetupNeighbors - Neighbor Step")
                     
-                    FVector End = GetWorldPositionFromNode(Neighbor, MakeGridInfo());
+                    FVector End = GetWorldPositionFromNode(Neighbor, GridInfo);
 
                     FCollisionQueryParams TraceParams = FCollisionQueryParams(FName(TEXT("trace")), true, this);
                     TraceParams.bTraceComplex = true;
@@ -167,7 +169,7 @@ void AHeightNavigationVolume::ShowGrid()
         return;
     }
     
-    FGridInfo GridInfo = MakeGridInfo();
+    EnsureGridInfoIsSet();
     for(int x = 0; x < xNodes; x++)
     {
         for(int y = 0; y < yNodes; y++)
@@ -314,6 +316,12 @@ FVector AHeightNavigationVolume::GetGridSize(const FGrid& Grid)
     return FVector(Grid.Num(), Grid[0].Num(), Grid[0][0].Num());
 }
 
+const FGridInfo& AHeightNavigationVolume::GetGridInfo()
+{
+    EnsureGridInfoIsSet();
+    return GridInfo;
+}
+
 FNavNode AHeightNavigationVolume::GetNodeFromPosition(const FVector& Position, const FGridInfo& GridInfo)
 {
     TRACE_CPUPROFILER_EVENT_SCOPE_STR("AHeightNavigationVolume::GetNodeFromPosition");
@@ -324,7 +332,8 @@ FNavNode AHeightNavigationVolume::GetNodeFromPosition(const FVector& Position, c
     BadNode.Z = -1;
     BadNode.bBlocked = true;
 
-    if (!IsInsideVolume(Position, GridInfo))
+    if (!GridInfo.bValid ||
+        !IsInsideVolume(Position, GridInfo))
     {
         return BadNode;
     }
@@ -544,19 +553,18 @@ FVector AHeightNavigationVolume::GetWorldPositionFromNode(const FNavNode& Node) 
     FVector y = GetActorRightVector() * extents.Y;
     FVector z = GetActorUpVector() * extents.Z;
     
-    const FVector startPos = -(x + y + z);
+    const FVector StartPos = -(x + y + z);
     
     x = GetActorForwardVector() * DistanceBetweenNodes * Node.X;
     y = GetActorRightVector() * DistanceBetweenNodes * Node.Y;
     z = GetActorUpVector() * DistanceBetweenNodes * Node.Z;
     
-    return startPos + x + y + z + GetActorLocation();
+    return StartPos + x + y + z + GetActorLocation();
 }
 
 void AHeightNavigationVolume::BeginPlay()
 {
     Super::BeginPlay();
-    GenerateNavNodeGrid();
 }
 
 FGridInfo AHeightNavigationVolume::MakeGridInfo() const
@@ -565,25 +573,29 @@ FGridInfo AHeightNavigationVolume::MakeGridInfo() const
     return FGridInfo(FVector(xNodes, yNodes, zNodes), GetTransform(), GetExtents(), StartPosition, EndPosition, DistanceBetweenNodes, &NavNodeGrid);
 }
 
-AHeightNavigationVolume* AHeightNavigationVolume::EvaluateNavGrid(UObject* WorldContext, const FVector& StartPosition, const FVector& EndPosition)
+void AHeightNavigationVolume::EnsureGridInfoIsSet()
 {
-    TRACE_CPUPROFILER_EVENT_SCOPE_STR("AHeightNavigationVolume::EvaluateNavGrid")
-    
-    TArray<AActor*> PossibleVolumes;
-	UGameplayStatics::GetAllActorsOfClass(WorldContext, StaticClass(), PossibleVolumes);
-
-    for(AActor* VolumeActor : PossibleVolumes)
+    if (!GridInfo.bValid)
     {
-        AHeightNavigationVolume* Volume = Cast<AHeightNavigationVolume>(VolumeActor);
-        const FGridInfo& GridInfo = Volume->MakeGridInfo();
-        if(Volume->IsInsideVolume(StartPosition, GridInfo) && 
-            Volume->IsInsideVolume(EndPosition, GridInfo))
+        UpdateGridInfo();
+        if (!GridInfo.bValid)
         {
-            return Volume;
+            UE_LOG(LogNavigationGrid, Error, TEXT("[AHeightNavigationVolume::EnsureGridInfoIsSet] - Grid info is still invalid after receiving new info. Next errors are probably related to this issue!"))
         }
     }
+}
 
-    return nullptr;
+void AHeightNavigationVolume::UpdateGridInfo()
+{
+    GridInfo = MakeGridInfo();
+}
+
+void AHeightNavigationVolume::PostInitializeComponents()
+{
+    Super::PostInitializeComponents();
+    GenerateNavNodeGrid();
+    
+    UHeightNavigationWorldSubsystem::RegisterVolume(this);
 }
 
 FVector AHeightNavigationVolume::GetExtents() const
@@ -615,7 +627,7 @@ FVector AHeightNavigationVolume::GetRandomMovablePosition()
 {
     TRACE_CPUPROFILER_EVENT_SCOPE_STR("AHeightNavigationVolume::GetRandomMovablePosition")
     
-    FGridInfo GridInfo = MakeGridInfo();
+    EnsureGridInfoIsSet();
     if (UnblockedNodes.IsEmpty())
     {
         UnblockedNodes.Reserve(xNodes * yNodes * zNodes);
@@ -677,7 +689,7 @@ void AHeightNavigationVolume::GetPath(const FVector& StartPos, AActor* StartActo
 
     FNavNode StartNode = FNavNode();
     FNavNode GoalNode = FNavNode();
-    const FGridInfo& GridInfo = MakeGridInfo(); 
+    EnsureGridInfoIsSet(); 
 
     TArray<F_YLayer> Grid = NavNodeGrid;
 
@@ -835,16 +847,17 @@ TArray<FVector> AHeightNavigationVolume::TracePath(const TArray<F_YLayer>& Grid,
     int Y = GoalNode.Y;
     int Z = GoalNode.Z;
 
+    EnsureGridInfoIsSet();
     while(!(Grid[X][Y][Z].ParentX == X && Grid[X][Y][Z].ParentY == Y && Grid[X][Y][Z].ParentZ == Z))
     {
         //pathNodes.Add(grid[x][y][z]); //DEBUG
-        Temp.Add(GetWorldPositionFromNode(Grid[X][Y][Z], MakeGridInfo()));
+        Temp.Add(GetWorldPositionFromNode(Grid[X][Y][Z], GridInfo));
         const FNavNode& TempNode = Grid[X][Y][Z];
         X = TempNode.ParentX;
         Y = TempNode.ParentY;
         Z = TempNode.ParentZ;
     }
-    Temp.Add(GetWorldPositionFromNode(Grid[X][Y][Z], MakeGridInfo()));
+    Temp.Add(GetWorldPositionFromNode(Grid[X][Y][Z], GridInfo));
     //pathNodes.Add(grid[x][y][z]); //DEBUG
 
     TArray<FVector> RetVal = TArray<FVector>();

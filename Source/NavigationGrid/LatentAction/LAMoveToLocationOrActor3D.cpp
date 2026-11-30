@@ -5,27 +5,28 @@
 
 #include "NavigationGrid/HeightNavigation/HeightNavigationVolume.h"
 #include "Kismet/KismetMathLibrary.h"
-#include "NavigationGrid/MoveToLocationOrActor3DStatics.h"
+#include "NavigationGrid/HeightNavStatics.h"
 #include "NavigationGrid/NavigationGrid.h"
+#include "NavigationGrid/Subsystem/HeightNavigationWorldSubsystem.h"
 
 
 #define ResponseLatentInfo LatentActionInfo.ExecutionFunction, LatentActionInfo.Linkage, LatentActionInfo.CallbackTarget
 
-void ULAMoveToLocationOrActor3D::MoveToActorOrLocation3D(APawn* WorldContext, const FLatentActionInfo& LatentInfo,
+void ULAMoveToLocationOrActor3D::MoveToActorOrLocation3D(const UObject* WorldContext, APawn* Pawn, FLatentActionInfo LatentInfo,
 	EMoveInputPins InputPins, EMoveOutputPins& OutputPins, const FVector& MoveLocation, FVector& CurrentMoveDirection)
 {
-	UWorld* World = GEngine->GetWorldFromContextObject(WorldContext, EGetWorldErrorMode::ReturnNull);
+	UWorld* World = IsValid(WorldContext) ? WorldContext->GetWorld() : nullptr;
 
 #if WITH_EDITOR
-	if(World == nullptr && GEditor != nullptr)
+	if(!IsValid(World) && GEditor != nullptr)
 	{
 		World = GEditor->GetEditorWorldContext().World();
 	}
 #endif
 
-	if(World == nullptr)
+	if(!IsValid(World))
 	{
-		UE_LOG(LogNavigationGrid, Error, TEXT("Latent Move To Actor or Location Failed - No world available!!!"));
+		UE_LOG(LogNavigationGrid, Error, TEXT("Latent Move To Actor or Location Failed - No world available"));
 		return;
 	}
 
@@ -33,52 +34,19 @@ void ULAMoveToLocationOrActor3D::MoveToActorOrLocation3D(APawn* WorldContext, co
 
 	FLatentMoveToActorOrLocation3D* ExistingAction = LatentActionManager.FindExistingAction<FLatentMoveToActorOrLocation3D>(nullptr, LatentInfo.UUID);
 
-	Stop3DMovement(WorldContext);
-
 	switch (InputPins) {
 	case EMoveInputPins::Start:
 	{
-		//Cancel any existing action
-
+		UHeightNavigationWorldSubsystem::Cancel3DMovement(WorldContext, Pawn);
+		
 		//Even though this instance is getting created with new, I do not have to worry about deleting it, Unreal does it for me
-		FLatentMoveToActorOrLocation3D* Action = new FLatentMoveToActorOrLocation3D(LatentInfo, OutputPins, WorldContext, MoveLocation, CurrentMoveDirection);
+		FLatentMoveToActorOrLocation3D* Action = new FLatentMoveToActorOrLocation3D(LatentInfo, OutputPins, Pawn, MoveLocation, CurrentMoveDirection);
 		LatentActionManager.AddNewAction(LatentInfo.CallbackTarget, LatentInfo.UUID, Action);
-
-		MoveToLocationOrActor3DStatics::CurrentMovingPawns.Add({ WorldContext, Action });
+		
+		UHeightNavigationWorldSubsystem::AddMovingPawn(Pawn, LatentInfo.UUID);
 	}
 	default:
 		{}
-	}
-}
-
-void ULAMoveToLocationOrActor3D::Stop3DMovement(APawn* WorldContext)
-{
-	if (!IsValid(WorldContext))
-	{
-		return;
-	}
-
-	for(TPair<APawn*, FLatentMoveToActorOrLocation3D*>& Pair : MoveToLocationOrActor3DStatics::CurrentMovingPawns)
-	{
-		if (!IsValid(Pair.Key) ||
-			!Pair.Value)
-		{
-			continue;
-		}
-
-		if (Pair.Key == WorldContext)
-		{
-			if (!Pair.Value)
-			{
-				return;
-			}
-			
-			Pair.Value->Output = EMoveOutputPins::OnCanceled;
-#if WITH_EDITOR
-			GEditor->AddOnScreenDebugMessage(INDEX_NONE, 5, FColor::Red,
-				TEXT("Latent Action Movement Stopped for ") + WorldContext->GetName());
-#endif
-		}
 	}
 }
 
@@ -90,15 +58,6 @@ void FLatentMoveToActorOrLocation3D::UpdateOperation(FLatentResponse& Response)
 	case EMoveOutputPins::OnCompleted:
 	case EMoveOutputPins::OnFailed:
 	{
-		for (int i = MoveToLocationOrActor3DStatics::CurrentMovingPawns.Num()-1; i >= 0; --i)
-		{
-			const TPair<APawn*, FLatentMoveToActorOrLocation3D*>& Pair = MoveToLocationOrActor3DStatics::CurrentMovingPawns[i];
-			if (Pair.Key == MovementTarget && Pair.Value->LatentActionInfo.UUID == LatentActionInfo.UUID)
-			{
-				MoveToLocationOrActor3DStatics::CurrentMovingPawns.RemoveAt(i, EAllowShrinking::No);
-				break;
-			}
-		}
 		Response.FinishAndTriggerIf(true, ResponseLatentInfo);
 		return;
 	}
@@ -171,8 +130,8 @@ void FLatentMoveToActorOrLocation3D::GetNewPath()
 	}
 
 	//Check for Nav Grid
-	AHeightNavigationVolume* NavGrid = AHeightNavigationVolume::EvaluateNavGrid(MovementTarget, MovementTarget->GetActorLocation(), MoveLocation);
-	if(!NavGrid)
+	AHeightNavigationVolume* NavGrid = UHeightNavigationWorldSubsystem::GetNavGridVolumeForLocations(MovementTarget, MovementTarget->GetActorLocation(), MoveLocation);
+	if(!IsValid(NavGrid))
 	{
 #if WITH_EDITOR
 		GEditor->AddOnScreenDebugMessage(INDEX_NONE, 5, FColor::Red,
@@ -188,26 +147,35 @@ void FLatentMoveToActorOrLocation3D::GetNewPath()
 	NavGrid->GetPath(MovementTarget->GetActorLocation(), nullptr, MoveLocation, nullptr, success, Path);
 
 #if WITH_EDITOR
-	for(int i = 0; i < Path.Num()-2; ++i)
+	for(int32 i = 0; i < Path.Num()-2; ++i)
 	{
 		DrawDebugLine(MovementTarget->GetWorld(), Path[i], Path[i+1], FColor::Cyan, false, 5);
 	}
 #endif
 
-	if (Path.IsEmpty()) Output = EMoveOutputPins::OnCompleted;
+	if (Path.IsEmpty())
+	{
+		Output = EMoveOutputPins::OnCompleted;
+	}
 }
 
 void FLatentMoveToActorOrLocation3D::UpdateMovement()
 {
-	CurrentMoveDirection = DirectionToLocation(Path[PathIndex]);
+	FVector TargetLocation = IsValid(MovementTarget) ? MovementTarget->GetActorLocation() : MoveLocation;
+	CurrentMoveDirection = HeightNavStatics::DirectionToLocation(TargetLocation, Path[PathIndex]);
 	MoveInDirection(CurrentMoveDirection);
-	
 
 	//is close enough to move to next point?
-	if ((MovementTarget->GetActorLocation() - Path[PathIndex]).Length() >= ClosenessThreshold) return;
+	if ((MovementTarget->GetActorLocation() - Path[PathIndex]).Length() >= ClosenessThreshold)
+	{
+		return;
+	}
 
 	//Is there a next possible point?
-	if (PathIndex + 1 >= Path.Num()) return;
+	if (PathIndex + 1 >= Path.Num())
+	{
+		return;
+	}
 
 	//set next possible point
 	PathIndex++;
@@ -217,12 +185,18 @@ void FLatentMoveToActorOrLocation3D::UpdateDirectPath(float DeltaTime)
 {
 	//Timer
 	CurrentInterval += DeltaTime;
-	if (CurrentInterval < Interval) return;
+	if (CurrentInterval < Interval)
+	{
+		return;
+	}
 	CurrentInterval -= Interval;
 
 
 	//Do we need to check for a direct path or are we almost at our goal
-	if (PathIndex + 2 >= Path.Num()) return;
+	if (PathIndex + 2 >= Path.Num())
+	{
+		return;
+	}
 
 	//Evaluate the next position to check
 	IndexToCheck += 2;
@@ -245,12 +219,9 @@ void FLatentMoveToActorOrLocation3D::UpdateDirectPath(float DeltaTime)
 
 	//Check if we have a direct path to any previous location
 	//this check should be run over multiple frames
+	if (HasDirectAccessToLocation(Path[IndexToCheck]))
 	{
-		if (HasDirectAccessToLocation(Path[IndexToCheck]))
-		{
-			PathIndex = IndexToCheck;
-			return;
-		}
+		PathIndex = IndexToCheck;
 	}
 }
 
@@ -284,17 +255,20 @@ bool FLatentMoveToActorOrLocation3D::HasDirectAccessToLocation(const FVector& Lo
 	return !HitResultTop.bBlockingHit && !HitResultBot.bBlockingHit && !HitResultLeft.bBlockingHit && !HitResultRight.bBlockingHit;
 }
 
-void FLatentMoveToActorOrLocation3D::MoveInDirection(FVector Direction)
+void FLatentMoveToActorOrLocation3D::MoveInDirection(const FVector& Direction)
 {
 	MovementTarget->AddMovementInput(Direction);
 }
 
-bool FLatentMoveToActorOrLocation3D::PathValidationCheck(int Try)
+bool FLatentMoveToActorOrLocation3D::PathValidationCheck(int32 Try)
 {
 	Try++;
 	bool Valid = false;
 
-	if (!Path.IsEmpty()) Valid = true;
+	if (!Path.IsEmpty())
+	{
+		Valid = true;
+	}
 
 	if(!Valid)
 	{
@@ -306,18 +280,10 @@ bool FLatentMoveToActorOrLocation3D::PathValidationCheck(int Try)
 		UE_LOG(LogNavigationGrid, Error, TEXT("Tried to receive a new path to target location. Try %d."), Try);
 	}
 
-	if (Try >= 3) return Valid;
+	if (Try >= 3)
+	{
+		return Valid;
+	}
+	
 	return Valid ? true : PathValidationCheck(Try);
-}
-
-FVector FLatentMoveToActorOrLocation3D::DirectionToLocation(FVector Location)
-{
-	return DirectionToLocation(MovementTarget->GetActorLocation(), Location);
-}
-
-FVector FLatentMoveToActorOrLocation3D::DirectionToLocation(FVector StartLocation, FVector Location)
-{
-	FVector Direction = Location - StartLocation;
-	Direction.Normalize();
-	return Direction;
 }

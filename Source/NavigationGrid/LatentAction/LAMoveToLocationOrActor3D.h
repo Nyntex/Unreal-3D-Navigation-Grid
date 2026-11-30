@@ -37,7 +37,8 @@ public:
 	 *
 	 *Only one instance can be created per object. When creating a new latent action the old one will be canceled
 	 *
-	 *@param WorldContext			Variable to hold the object calling this function. Pin will be hidden
+	 *@param WorldContext			Object calling this function
+	 *@param Pawn					Pawn to move
 	 *@param LatentInfo				Variable to hold the information required to process a latent function. Will be hidden on the node
 	 *@param InputPins				Variable to hold the different input pins
 	 *@param OutputPins				Variable to hold the different output pins
@@ -46,20 +47,17 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, DisplayName="Latent Move to Location or Actor 3D",meta=(WorldContext = "WorldContext", Latent, LatentInfo = "LatentInfo", 
 		ExpandEnumAsExecs = "InputPins,OutputPins"), Category = "Navigation Grid | Latent")
-	static void MoveToActorOrLocation3D(APawn* WorldContext, const FLatentActionInfo& LatentInfo, EMoveInputPins InputPins, 
+	static void MoveToActorOrLocation3D(const UObject* WorldContext, APawn* Pawn, FLatentActionInfo LatentInfo /*must be copy*/, EMoveInputPins InputPins, 
 		EMoveOutputPins& OutputPins, const FVector& MoveLocation, FVector& CurrentMoveDirection);
-
-	UFUNCTION(BlueprintCallable, meta = (WorldContext = "WorldContext"))
-	static void Stop3DMovement(APawn* WorldContext);
 };
-
 
 class FLatentMoveToActorOrLocation3D : public FPendingLatentAction
 {
+	
 public:
 	TObjectPtr<APawn> MovementTarget;
 
-	FVector MoveLocation = FVector::Zero();
+	FVector MoveLocation = FVector::ZeroVector;
 
 public:
 	FVector& CurrentMoveDirection;
@@ -77,7 +75,7 @@ public:
 	{
 		Output = EMoveOutputPins::OnStarted;
 		IsFirstCall = true;
-		CurrentMoveDirection = FVector::Zero();
+		CurrentMoveDirection = FVector::ZeroVector;
 	}
 
 	virtual void UpdateOperation(FLatentResponse& Response) override;
@@ -92,13 +90,9 @@ public:
 	 **/
 	void UpdateMovement();
 
-	void MoveInDirection(FVector Direction);
+	void MoveInDirection(const FVector& Direction);
 
-	bool PathValidationCheck(int Try);
-
-	//Receive the normalised direction to the given target location (Base is MovementTarget->ActorLocation)
-	FVector DirectionToLocation(FVector Location);
-	static FVector DirectionToLocation(FVector StartLocation, FVector Location);
+	bool PathValidationCheck(int32 Try);
 
 	/**
 	 * Checks 2 positions, the goal position and one position before it.
