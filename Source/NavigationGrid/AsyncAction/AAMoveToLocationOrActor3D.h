@@ -33,15 +33,14 @@ public:
 
 	UPROPERTY(BlueprintReadOnly, Category = "Move to Location or Actor 3D", BlueprintAssignable)
 	FMoveToLocationOrActor3DOutputPin OnFailed;
-
-	//Starts the action, automatically called when blueprint node is called
-	virtual void Activate() override;
-public:
+	
 	UPROPERTY(BlueprintReadOnly, Category = "Move to Location or Actor 3D")
 	FVector LocationToMoveTo = FVector::ZeroVector;
 
-
 public:
+	//Starts the action, automatically called when blueprint node is called
+	virtual void Activate() override;
+	
 	UFUNCTION(BlueprintCallable, Category = "Move to Location or Actor 3D")
 	void CancelMovement();
 
