@@ -3,12 +3,6 @@
 
 #include "HeightNavigationVolume.h"
 
-#include <vector>
-#include <queue>
-
-#include "VectorTypes.h"
-#include "Kismet/GameplayStatics.h"
-#include "Kismet/KismetMathLibrary.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "NavigationGrid/NavigationGrid.h"
 #include "NavigationGrid/Subsystem/HeightNavigationWorldSubsystem.h"
@@ -57,7 +51,7 @@ void AHeightNavigationVolume::GenerateNavNodeGrid()
                 Node.Z = Z;
 
                 TArray<AActor*> CollidingActors;
-                FVector NodeWorldPosition = GetWorldPositionFromNode(Node, GridInfo);
+                FVector NodeWorldPosition = GetWorldPositionFromNode(Node);
                 if (UKismetSystemLibrary::BoxOverlapActors(this, NodeWorldPosition, FVector(DistanceBetweenNodes / 4), { ObjectTypeQuery1, ObjectTypeQuery2 }, nullptr, { this }, CollidingActors))
                 {
                     Node.bBlocked = true;
@@ -104,13 +98,13 @@ void AHeightNavigationVolume::SetupNeighbors()
                 Neighbors.Empty();
                 GetNeighbors(NavNodeGrid[X][Y][Z], NavNodeGrid, Neighbors);
 
-                FVector Start = GetWorldPositionFromNode(NavNodeGrid[X][Y][Z], GridInfo);
+                FVector Start = GetWorldPositionFromNode(NavNodeGrid[X][Y][Z]);
                 for(const FNavNode& Neighbor : Neighbors)
                 {
                     
                     TRACE_CPUPROFILER_EVENT_SCOPE_STR("AHeightNavigationVolume::SetupNeighbors - Neighbor Step")
                     
-                    FVector End = GetWorldPositionFromNode(Neighbor, GridInfo);
+                    FVector End = GetWorldPositionFromNode(Neighbor);
 
                     FCollisionQueryParams TraceParams = FCollisionQueryParams(FName(TEXT("trace")), true, this);
                     TraceParams.bTraceComplex = true;
@@ -177,7 +171,7 @@ void AHeightNavigationVolume::ShowGrid()
             for(int z = 0; z < zNodes; z++)
             {
                 const FNavNode& CurrentNode = NavNodeGrid[x][y][z];
-                FVector WorldPosition = GetWorldPositionFromNode(CurrentNode, GridInfo);
+                FVector WorldPosition = GetWorldPositionFromNode(CurrentNode);
                 DrawBox(WorldPosition, NavNodeGrid[x][y][z].bBlocked == true ? FColor::Red : FColor::Green);
             }
         }
@@ -391,7 +385,7 @@ FNavNode AHeightNavigationVolume::GetNodeFromPosition(const FVector& Position, c
     }
 
     //FVector tempPos = Position;
-    FVector NodePos = GetWorldPositionFromNode(GridInfo.Grid()[X][Y][Z], GridInfo);
+    FVector NodePos = HeightNavStatics::GetWorldPositionFromNode(GridInfo.Grid()[X][Y][Z], GridInfo);
     float ClosestDistance = FVector::Distance(NodePos, Position);
     if (ClosestDistance < GridInfo.DistanceBetweenNodes / 2)
     {
@@ -419,7 +413,7 @@ FNavNode AHeightNavigationVolume::GetNodeFromPosition(const FVector& Position, c
         FVector ToCheck = FVector(X + Direction.X, Y + Direction.Y, Z + Direction.Z);
         if (IsNodeValid(ToCheck.X, ToCheck.Y, ToCheck.Z, GridInfo.Grid()))
         {
-            Distance = FVector::Distance(Position, GetWorldPositionFromNode(GridInfo.Grid()[ToCheck.X][ToCheck.Y][ToCheck.Z], GridInfo));
+            Distance = FVector::Distance(Position, HeightNavStatics::GetWorldPositionFromNode(GridInfo.Grid()[ToCheck.X][ToCheck.Y][ToCheck.Z], GridInfo));
             if(ClosestDistance > Distance)
             {
                 ClosestDistance = Distance;
@@ -490,14 +484,14 @@ FNavNode AHeightNavigationVolume::GetNodeFromPosition(const FVector& Position, c
     {
         TRACE_CPUPROFILER_EVENT_SCOPE_STR("AHeightNavigationVolume::GetNodeFromPosition - While Loop Iteration")
 
-        for(int i = NodesToCheck.Num() - 1; i >= 0; i--)
+        for(int i = NodesToCheck.Num() - 1; i >= 0; --i)
         {
             if(!NodesToCheck[i].bBlocked)
             {
-                float distance = FVector::Distance(GetWorldPositionFromNode(NodesToCheck[i], GridInfo), Position);
-                if(distance < ClosestDistance)
+                Distance = FVector::Distance(HeightNavStatics::GetWorldPositionFromNode(NodesToCheck[i], GridInfo), Position);
+                if(Distance < ClosestDistance)
                 {
-                    ClosestDistance = distance;
+                    ClosestDistance = Distance;
                     ClosestNode = NodesToCheck[i];
                 }
             }
@@ -531,17 +525,6 @@ FNavNode AHeightNavigationVolume::GetNodeFromPosition(const FVector& Position, c
         UE_LOG(LogNavigationGrid, Error, TEXT("NavGrid GetNodeFromPosition - Node is still blocked"));
 
     return ClosestNode;
-}
-
-FVector AHeightNavigationVolume::GetWorldPositionFromNode(const FNavNode& Node, const FGridInfo& GridInfo)
-{
-    TRACE_CPUPROFILER_EVENT_SCOPE_STR("Static AHeightNavigationVolume::GetWorldPositionFromNode")
-    
-    FVector x = GridInfo.GridTransform.TransformVectorNoScale(FVector::ForwardVector) * GridInfo.DistanceBetweenNodes * Node.X;
-    FVector y = GridInfo.GridTransform.TransformVectorNoScale(FVector::RightVector) * GridInfo.DistanceBetweenNodes * Node.Y;
-    FVector z = GridInfo.GridTransform.TransformVectorNoScale(FVector::UpVector) * GridInfo.DistanceBetweenNodes * Node.Z;
-
-    return GridInfo.GridStartPosition + x + y + z;
 }
 
 FVector AHeightNavigationVolume::GetWorldPositionFromNode(const FNavNode& Node) const
@@ -648,7 +631,7 @@ FVector AHeightNavigationVolume::GetRandomMovablePosition()
     }
     
     int32 Index = FMath::RandRange(0, UnblockedNodes.Num()-1);
-    return GetWorldPositionFromNode(GetNavNode(UnblockedNodes[Index]), GridInfo);
+    return GetWorldPositionFromNode(GetNavNode(UnblockedNodes[Index]));
 }
 
 float AHeightNavigationVolume::CalculateHeuristicDistance(float X, float Y, float Z, const FNavNode& GoalNode)
@@ -673,202 +656,6 @@ bool AHeightNavigationVolume::IsInsideVolume(const FVector& Position, const FGri
         TransformedTarget.Y >= TransformedStart.Y && TransformedTarget.Y <= TransformedEnd.Y &&
             TransformedTarget.Z >= TransformedStart.Z && TransformedTarget.Z <= TransformedEnd.Z;
 }
-
-
-//The Algorithm
-void AHeightNavigationVolume::GetPath(const FVector& StartPos, AActor* StartActor, const FVector& GoalPos, AActor* GoalActor, Get_Success& ReturnValue, TArray<FVector>& Path)
-{
-    TRACE_CPUPROFILER_EVENT_SCOPE_STR("AHeightNavigationVolume::GetPath")
-    
-    ReturnValue = Get_Success::Failed;
-    Path.Empty();
-    if (IsGridEmpty())
-    {
-        return;
-    }
-
-    FNavNode StartNode = FNavNode();
-    FNavNode GoalNode = FNavNode();
-    EnsureGridInfoIsSet(); 
-
-    TArray<F_YLayer> Grid = NavNodeGrid;
-
-    //Setup Start Node
-    {
-        if (StartActor != nullptr)
-        {
-            StartNode = GetNodeFromPosition(StartActor->GetActorLocation(), GridInfo);
-        }
-        else if (!StartPos.IsZero())
-        {
-            StartNode = GetNodeFromPosition(StartPos, GridInfo);
-        }
-        else
-        {
-            return;
-        }
-    }
-    if (!IsNodeValid(StartNode, Grid) ||
-        !IsUnblocked(StartNode, Grid))
-    {
-        return;
-    }
-
-    //Setup Goal Node
-    {
-        if (GoalActor != nullptr)
-        {
-            GoalNode = GetNodeFromPosition(GoalActor->GetActorLocation(), GridInfo);
-        }
-        else if (!GoalPos.IsZero())
-        {
-            GoalNode = GetNodeFromPosition(GoalPos, GridInfo);
-        }
-        else
-        {
-            return;
-        }
-    }
-    
-    if (!IsNodeValid(GoalNode, Grid) ||
-        !IsUnblocked(GoalNode, Grid))
-    {
-        return;
-    }
-    
-    if (IsDestination(StartNode, GoalNode))
-    {
-        Path.Add(GoalPos);
-        ReturnValue = Get_Success::Success;
-        return;
-    }
-
-    //Setting up three-dimensional vectors with non constant size
-    std::vector<std::vector<std::vector<bool>>> ClosedListBool = std::vector<std::vector<std::vector<bool>>>();
-
-    ClosedListBool.reserve(xNodes);
-    for (int x = 0; x < xNodes; x++)
-    {
-        ClosedListBool.push_back(std::vector<std::vector<bool>>());
-        ClosedListBool[x].reserve(yNodes);
-        for (int y = 0; y < yNodes; y++)
-        {
-            ClosedListBool[x].push_back(std::vector<bool>());
-            ClosedListBool[x][y].reserve(zNodes);
-            for (int z = 0; z < zNodes; z++)
-            {
-                ClosedListBool[x][y].push_back(bool());
-                ClosedListBool[x][y][z] = false;
-            }
-        }
-    }
-
-    std::priority_queue<FNavNode> OpenQueue = std::priority_queue<FNavNode>();
-
-    int X = StartNode.X;
-    int Y = StartNode.Y;
-    int Z = StartNode.Z;
-
-    Grid[X][Y][Z].fCost = 0;
-    Grid[X][Y][Z].gCost = 0;
-    Grid[X][Y][Z].hCost = 0;
-    Grid[X][Y][Z].ParentX = X;
-    Grid[X][Y][Z].ParentY = Y;
-    Grid[X][Y][Z].ParentZ = Z;
-
-    OpenQueue.push(Grid[X][Y][Z]);
-
-
-    //steps = 0;
-    while (!OpenQueue.empty())
-    {
-        //steps++;
-        FNavNode currentNode = OpenQueue.top();
-        OpenQueue.pop();
-
-        X = currentNode.X;
-        Y = currentNode.Y;
-        Z = currentNode.Z;
-
-        ClosedListBool[currentNode.X][currentNode.Y][currentNode.Z] = true;
-
-        float gNew, hNew, fNew;
-
-        for(const FVector& Neighbor : currentNode.Neighbors)
-        {
-            if(IsNodeValid(Neighbor.X, Neighbor.Y, Neighbor.Z, Grid))
-            {
-                if (IsDestination(Neighbor.X, Neighbor.Y, Neighbor.Z, GoalNode))
-                {
-                    Grid[Neighbor.X][Neighbor.Y][Neighbor.Z].ParentX = currentNode.X;
-                    Grid[Neighbor.X][Neighbor.Y][Neighbor.Z].ParentY = currentNode.Y;
-                    Grid[Neighbor.X][Neighbor.Y][Neighbor.Z].ParentZ = currentNode.Z;
-                    Path = TracePath(Grid, GoalNode);
-                    if (GoalActor != nullptr)
-                    {
-                        Path.Emplace(GoalActor->GetActorLocation());
-                    }
-                    else if (&GoalPos != nullptr)
-                    {
-                        Path.Emplace(GoalPos);
-                    }
-                    ReturnValue = Get_Success::Success;
-                    return;
-                }
-                if (ClosedListBool[Neighbor.X][Neighbor.Y][Neighbor.Z] == false)
-                {
-                    gNew = Grid[currentNode.X][currentNode.Y][currentNode.Z].gCost + 1.0f;
-                    hNew = CalculateHeuristicDistance(Neighbor.X, Neighbor.Y, Neighbor.Z, GoalNode);
-                    fNew = gNew + hNew;
-                    if (Grid[Neighbor.X][Neighbor.Y][Neighbor.Z].fCost == FLT_MAX || Grid[Neighbor.X][Neighbor.Y][Neighbor.Z].fCost > fNew)
-                    {
-                        Grid[Neighbor.X][Neighbor.Y][Neighbor.Z].fCost = fNew;
-                        Grid[Neighbor.X][Neighbor.Y][Neighbor.Z].gCost = gNew;
-                        Grid[Neighbor.X][Neighbor.Y][Neighbor.Z].hCost = hNew;
-                        Grid[Neighbor.X][Neighbor.Y][Neighbor.Z].ParentX = currentNode.X;
-                        Grid[Neighbor.X][Neighbor.Y][Neighbor.Z].ParentY = currentNode.Y;
-                        Grid[Neighbor.X][Neighbor.Y][Neighbor.Z].ParentZ = currentNode.Z;
-
-                        OpenQueue.push(Grid[Neighbor.X][Neighbor.Y][Neighbor.Z]);
-                    }
-                }
-            }
-        }
-    }
-    return;
-}
-
-TArray<FVector> AHeightNavigationVolume::TracePath(const TArray<F_YLayer>& Grid, const FNavNode& GoalNode)
-{
-    TRACE_CPUPROFILER_EVENT_SCOPE_STR("AHeightNavigationVolume::TracePath");
-    
-    TArray<FVector> Temp = TArray<FVector>();
-    int X = GoalNode.X;
-    int Y = GoalNode.Y;
-    int Z = GoalNode.Z;
-
-    EnsureGridInfoIsSet();
-    while(!(Grid[X][Y][Z].ParentX == X && Grid[X][Y][Z].ParentY == Y && Grid[X][Y][Z].ParentZ == Z))
-    {
-        //pathNodes.Add(grid[x][y][z]); //DEBUG
-        Temp.Add(GetWorldPositionFromNode(Grid[X][Y][Z], GridInfo));
-        const FNavNode& TempNode = Grid[X][Y][Z];
-        X = TempNode.ParentX;
-        Y = TempNode.ParentY;
-        Z = TempNode.ParentZ;
-    }
-    Temp.Add(GetWorldPositionFromNode(Grid[X][Y][Z], GridInfo));
-    //pathNodes.Add(grid[x][y][z]); //DEBUG
-
-    TArray<FVector> RetVal = TArray<FVector>();
-    for(int i = Temp.Num() - 1; i >= 0; --i)
-    {
-        RetVal.Add(Temp[i]);
-    }
-
-    return RetVal;
-}
-
 
 
 

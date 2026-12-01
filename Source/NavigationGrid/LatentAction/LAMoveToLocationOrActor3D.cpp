@@ -3,7 +3,6 @@
 
 #include "LAMoveToLocationOrActor3D.h"
 
-#include "NavigationGrid/HeightNavigation/HeightNavigationVolume.h"
 #include "Kismet/KismetMathLibrary.h"
 #include "NavigationGrid/HeightNavStatics.h"
 #include "NavigationGrid/NavigationGrid.h"
@@ -32,7 +31,7 @@ void ULAMoveToLocationOrActor3D::MoveToActorOrLocation3D(const UObject* WorldCon
 
 	FLatentActionManager& LatentActionManager = World->GetLatentActionManager();
 
-	FLatentMoveToActorOrLocation3D* ExistingAction = LatentActionManager.FindExistingAction<FLatentMoveToActorOrLocation3D>(nullptr, LatentInfo.UUID);
+	//FLatentMoveToActorOrLocation3D* ExistingAction = LatentActionManager.FindExistingAction<FLatentMoveToActorOrLocation3D>(nullptr, LatentInfo.UUID);
 
 	switch (InputPins) {
 	case EMoveInputPins::Start:
@@ -92,19 +91,22 @@ void FLatentMoveToActorOrLocation3D::UpdateOperation(FLatentResponse& Response)
 	}
 
 	//Standard Move behavior
-	if (PathIndex + 1 != Path.Num()) UpdateDirectPath(Response.ElapsedTime());
-
-	if (!PathValidationCheck(0))
+	if (PathIndex + 1 != Path.Num())
+	{
+		UpdateDirectPath(Response.ElapsedTime());
+	}
+	
+	if (Path.IsEmpty())
 	{
 		Output = EMoveOutputPins::OnFailed;
 #if WITH_EDITOR
-		GEditor->AddOnScreenDebugMessage(INDEX_NONE, 5, FColor::Red,
-			TEXT("Latent Move To Actor or Location Failed - Path went missing during execution!"));
+		GEditor->AddOnScreenDebugMessage(INDEX_NONE, 5, FColor::Yellow,
+			TEXT("Latent Move To Actor or Location Failed - Path is empty!"));
 		DrawDebugBox(MovementTarget->GetWorld(), MoveLocation, FVector(50, 50, 50), FColor::Black, false, 10, 0, 25);
 		DrawDebugBox(MovementTarget->GetWorld(), MoveLocation, FVector(150, 150, 150), FColor::Black, false, 10, 0, 25);
 		DrawDebugBox(MovementTarget->GetWorld(), MoveLocation, FVector(300, 300,300), FColor::Black, false, 10, 0, 25);
 #endif
-		UE_LOG(LogNavigationGrid, Error, TEXT("Latent Move To Actor or Location Failed - Path went missing during execution!"));
+		UE_LOG(LogNavigationGrid, Warning, TEXT("Latent Move To Actor or Location Failed - Path is empty"));
 
 		return;
 	}
@@ -119,6 +121,11 @@ void FLatentMoveToActorOrLocation3D::GetNewPath()
 {
 	//Check if position has a straight path
 	FHitResult HitResult;
+	if (!IsValid(MovementTarget))
+	{
+		Output = EMoveOutputPins::OnFailed;
+		return;
+	}
 	MovementTarget->GetWorld()->LineTraceSingleByChannel(HitResult, MovementTarget->GetActorLocation(), MoveLocation, ECC_Visibility);
 
 	if(!HitResult.bBlockingHit)
@@ -130,21 +137,21 @@ void FLatentMoveToActorOrLocation3D::GetNewPath()
 	}
 
 	//Check for Nav Grid
-	AHeightNavigationVolume* NavGrid = UHeightNavigationWorldSubsystem::GetNavGridVolumeForLocations(MovementTarget, MovementTarget->GetActorLocation(), MoveLocation);
-	if(!IsValid(NavGrid))
+	UHeightNavigationWorldSubsystem* Subsystem = UHeightNavigationWorldSubsystem::Get(MovementTarget);
+	if(!IsValid(Subsystem))
 	{
 #if WITH_EDITOR
 		GEditor->AddOnScreenDebugMessage(INDEX_NONE, 5, FColor::Red,
-			TEXT("Positions do not fit into any one Height Navigation Volume."));
+			TEXT("GetNewPath Failed - Subsystem could not be found."));
 #endif
-		UE_LOG(LogNavigationGrid, Error, TEXT("Positions do not fit into any one Height Navigation Volume."));
+		UE_LOG(LogNavigationGrid, Warning, TEXT("[%hs] - Subsystem could not be found."), __FUNCTION__);
 		Output = EMoveOutputPins::OnFailed;
 		return;
 	}
 
 	//Generate a path through Nav Grid
-	Get_Success success = Get_Success::Failed;
-	NavGrid->GetPath(MovementTarget->GetActorLocation(), nullptr, MoveLocation, nullptr, success, Path);
+	NavGridPathFindingSuccess Success = NavGridPathFindingSuccess::Failed;
+	Subsystem->FindPath(MovementTarget->GetActorLocation(), nullptr, MoveLocation, nullptr, Success, Path);
 
 #if WITH_EDITOR
 	for(int32 i = 0; i < Path.Num()-2; ++i)

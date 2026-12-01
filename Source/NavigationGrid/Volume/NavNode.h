@@ -2,7 +2,6 @@
 
 #pragma once
 
-#include "CoreMinimal.h"
 #include "NavNode.generated.h"
 
 /**
@@ -39,12 +38,42 @@ struct FNavNode
 
 	UPROPERTY(VisibleAnywhere)
 	TArray<FVector> Neighbors = TArray<FVector>();
+	
+	FVector Pos() const { return FVector(X, Y, Z); }
+	FVector ParentPos() const { return FVector(ParentX, ParentY, ParentZ); }
 };
 
 //Same Node when they share one position
 inline bool operator==(const FNavNode& First, const FNavNode& Second)
 {
-	if (First.X == Second.X && First.Y == Second.Y && First.Z == Second.Z) return true;
+	if (First.X == Second.X && 
+		First.Y == Second.Y && 
+		First.Z == Second.Z)
+	{
+		return true;
+	}
+	return false;
+}
+
+inline bool operator==(const FVector& First, const FNavNode& Second)
+{
+	if (First.X == Second.X && 
+		First.Y == Second.Y && 
+		First.Z == Second.Z)
+	{
+		return true;
+	}
+	return false;
+}
+
+inline bool operator==(const FNavNode& First, const FVector& Second)
+{
+	if (First.X == Second.X && 
+		First.Y == Second.Y && 
+		First.Z == Second.Z)
+	{
+		return true;
+	}
 	return false;
 }
 

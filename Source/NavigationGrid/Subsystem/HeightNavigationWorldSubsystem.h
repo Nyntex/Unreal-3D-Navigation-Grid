@@ -2,8 +2,11 @@
 
 #pragma once
 
+#include "NavigationGrid/HeightNavStatics.h"
 #include "NavigationGrid/AsyncAction/AAMoveToLocationOrActor3D.h"
 #include "NavigationGrid/LatentAction/LAMoveToLocationOrActor3D.h"
+#include "NavigationGrid/Volume/NavGridInfo.h"
+#include "NavigationGrid/Volume/NavNode.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "HeightNavigationWorldSubsystem.generated.h"
 
@@ -38,6 +41,15 @@ public:
 	
 	UFUNCTION()
 	void OnAsyncActionFinished(UAAMoveToLocationOrActor3D* AsyncAction);
+	
+	//Input either a world position or an actor
+	//When putting in an Actor it is converted to the Actor Location
+	//Actor is getting prioritized over the position so set one of them, not both
+	//Returns: An Array of Vector3 where the first position is the first Node to move to
+	//and the last position is the position you put in
+	UFUNCTION(BlueprintCallable, Category = "Height Navigation Volume", meta=(ExpandEnumAsExecs="ReturnValue"))
+	void FindPath(const FVector& StartPos, AActor* StartActor, const FVector& GoalPos, AActor* GoalActor, NavGridPathFindingSuccess& ReturnValue, TArray<FVector>& Path);
+
 protected:
 	UFUNCTION(BlueprintCallable, BlueprintPure)
 	AHeightNavigationVolume* GetNavGridVolumeForLocations_Internal(const FVector& StartPosition, const FVector& EndPosition) const;
@@ -46,6 +58,8 @@ protected:
 	void CancelLatentActionForPawn(APawn* Pawn);
 	
 	void ClearInvalidVolumes();
+	
+	TArray<FVector> BacktrackPath(const FNavNode& StartNode, const FNavNode& GoalNode, const TMap<FVector, FNavNode>& CheckedNodes, const FGridInfo& GridInfo) const;
 	
 	UPROPERTY()
 	TArray<AHeightNavigationVolume*> RegisteredVolumes;
