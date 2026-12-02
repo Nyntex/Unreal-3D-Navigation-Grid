@@ -35,17 +35,17 @@ void AHeightNavigationVolume::GenerateNavNodeGrid()
     //Reserving space for less resizing, since we already know the size of all 3 arrays
     EnsureGridInfoIsSet();
     NavNodeGrid.Reserve(xNodes);
-    for (int X = 0; X < xNodes; ++X)
+    for (int32 X = 0; X < xNodes; ++X)
     {
         NavNodeGrid.Add(F_YLayer());
         NavNodeGrid[X].yLayer.Reserve(yNodes);
-        for (int Y = 0; Y < yNodes; ++Y)
+        for (int32 Y = 0; Y < yNodes; ++Y)
         {
             NavNodeGrid[X].yLayer.Add(F_ZLayer());
             NavNodeGrid[X][Y].zLayer.Reserve(zNodes);
-            for (int Z = 0; Z < zNodes; ++Z)
+            for (int32 Z = 0; Z < zNodes; ++Z)
             {
-                FNavNode Node;
+                FNavNode Node{};
                 Node.X = X;
                 Node.Y = Y;
                 Node.Z = Z;
@@ -143,13 +143,13 @@ void AHeightNavigationVolume::ClearGrid()
         return;
     }
 
-    for(int x = NavNodeGrid.Num() - 1; x >= 0; x--)
+    for(int32 X = NavNodeGrid.Num() - 1; X >= 0; X--)
     {
-        for (int y = NavNodeGrid[0].yLayer.Num() - 1; y >= 0; y--)
+        for (int32 Y = NavNodeGrid[0].yLayer.Num() - 1; Y >= 0; Y--)
         {
-            NavNodeGrid[x].yLayer[y].zLayer.Empty();
+            NavNodeGrid[X].yLayer[Y].zLayer.Empty();
         }
-        NavNodeGrid[x].yLayer.Empty();
+        NavNodeGrid[X].yLayer.Empty();
     }
     NavNodeGrid.Empty();
 }
@@ -186,7 +186,6 @@ bool AHeightNavigationVolume::IsNodeValid(const FNavNode& Node, const FGrid& Gri
 
 bool AHeightNavigationVolume::IsNodeValid(int32 X, int32 Y, int32 Z, const FGrid& Grid)
 {
-    TRACE_CPUPROFILER_EVENT_SCOPE_STR("AHeightNavigationVolume::IsNodeValid")
     if (!IsGridValid(Grid))
     {
         return false;
@@ -200,11 +199,11 @@ bool AHeightNavigationVolume::IsNodeValid(int32 X, int32 Y, int32 Z, const FGrid
 
 void AHeightNavigationVolume::GetNeighbors(const FNavNode& Node, const FGrid& Grid, TArray<FNavNode>& Neighbors)
 {
+    TRACE_CPUPROFILER_EVENT_SCOPE_STR("AHeightNavigationVolume::GetNeighbors")
     if (IsGridEmpty())
     {
         return;
     }
-    TRACE_CPUPROFILER_EVENT_SCOPE_STR("AHeightNavigationVolume::GetNeighbors")
 
     Neighbors.Empty();
     Neighbors.Reserve(6);

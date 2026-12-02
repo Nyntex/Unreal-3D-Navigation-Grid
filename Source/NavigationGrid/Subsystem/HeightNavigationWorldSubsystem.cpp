@@ -265,6 +265,7 @@ void UHeightNavigationWorldSubsystem::FindPath(const FVector& StartPos, AActor* 
     //steps = 0;
     while (!OpenQueue.empty() && CurrentNode != GoalNode)
     {
+		TRACE_CPUPROFILER_EVENT_SCOPE_STR("UHeightNavigationWorldSubsystem::FindPath - Pathfind Iteration");
         //steps++;
         CurrentNode = OpenQueue.top();
         OpenQueue.pop();
@@ -284,12 +285,11 @@ void UHeightNavigationWorldSubsystem::FindPath(const FVector& StartPos, AActor* 
             {
             	FNavNode NeighborNode = Grid[Neighbor.X][Neighbor.Y][Neighbor.Z];
             	
-                NeighborNode.gCost = CurrentNode.gCost + 1.0f;
-                NeighborNode.hCost = Volume->CalculateHeuristicDistance(Neighbor.X, Neighbor.Y, Neighbor.Z, GoalNode);
-                NeighborNode.fCost = NeighborNode.gCost + NeighborNode.hCost;
-            	
                 if (Neighbor == GoalNode)
                 {
+                	NeighborNode.gCost = CurrentNode.gCost + 1.0f;
+                	NeighborNode.hCost = 0;
+                	NeighborNode.fCost = NeighborNode.gCost;
                     NeighborNode.ParentX = CurrentNode.X;
                     NeighborNode.ParentY = CurrentNode.Y;
                     NeighborNode.ParentZ = CurrentNode.Z;
@@ -297,6 +297,9 @@ void UHeightNavigationWorldSubsystem::FindPath(const FVector& StartPos, AActor* 
                 	break;
                 }
             	
+            	NeighborNode.gCost = CurrentNode.gCost + 1.0f;
+            	NeighborNode.hCost = Volume->CalculateHeuristicDistance(Neighbor.X, Neighbor.Y, Neighbor.Z, GoalNode);
+            	NeighborNode.fCost = NeighborNode.gCost + NeighborNode.hCost;
             	
             	FNavNode* CheckedNodePtr = CheckedNodes.Find(Neighbor);
             	if ((CheckedNodePtr && CheckedNodePtr->fCost > NeighborNode.fCost) ||
@@ -404,6 +407,7 @@ void UHeightNavigationWorldSubsystem::ClearInvalidVolumes()
 TArray<FVector> UHeightNavigationWorldSubsystem::BacktrackPath(const FNavNode& StartNode, const FNavNode& GoalNode,
 	const TMap<FVector, FNavNode>& CheckedNodes, const FGridInfo& GridInfo) const
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE_STR("UHeightNavigationWorldSubsystem::BacktrackPath")
 	//expects the CheckedNodes to have all required nodes
 	TArray<FVector> Path;
 	Path.Reserve(GoalNode.gCost);
@@ -423,7 +427,10 @@ TArray<FVector> UHeightNavigationWorldSubsystem::BacktrackPath(const FNavNode& S
 		Path.Add(HeightNavStatics::GetWorldPositionFromNode(*CurrentNode, GridInfo));
 	}
 	
-	Algo::Reverse(Path);
+	{
+		TRACE_CPUPROFILER_EVENT_SCOPE_STR("UHeightNavigationWorldSubsystem::BacktrackPath - Reversing Path")
+		Algo::Reverse(Path);
+	}
 	return Path;
 }
 
