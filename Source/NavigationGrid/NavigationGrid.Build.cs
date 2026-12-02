@@ -14,7 +14,8 @@ public class NavigationGrid : ModuleRules
 			"CoreUObject", 
 			"Engine", 
 			"InputCore",
-			"UnrealEd"
+			"UnrealEd",
+			"DeveloperSettings"
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[] {  });

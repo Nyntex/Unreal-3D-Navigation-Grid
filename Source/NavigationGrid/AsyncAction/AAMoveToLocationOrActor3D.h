@@ -71,5 +71,5 @@ protected:
 	UPROPERTY()
 	TObjectPtr<APawn> MovingTarget;
 	
-	friend class UHeightNavigationWorldSubsystem;
+	friend class UNavGridWorldSubsystem;
 };

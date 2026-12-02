@@ -4,7 +4,7 @@
 #include "AAMoveToLocationOrActor3D.h"
 
 #include "NavigationGrid/NavigationGrid.h"
-#include "NavigationGrid/Subsystem/HeightNavigationWorldSubsystem.h"
+#include "NavigationGrid/Subsystem/NavGridWorldSubsystem.h"
 
 UAAMoveToLocationOrActor3D* UAAMoveToLocationOrActor3D::MoveToLocationOrActor3D(const UObject* WorldContext, APawn* Pawn, FVector Location)
 {
@@ -12,12 +12,12 @@ UAAMoveToLocationOrActor3D* UAAMoveToLocationOrActor3D::MoveToLocationOrActor3D(
 	Action->MovingTarget = Pawn;
 	Action->LocationToMoveTo = Location;
 
-	if (UHeightNavigationWorldSubsystem::IsPawnBeingMoved(Pawn))
+	if (UNavGridWorldSubsystem::IsPawnBeingMoved(Pawn))
 	{
-		UHeightNavigationWorldSubsystem::Cancel3DMovement(WorldContext, Pawn);
+		UNavGridWorldSubsystem::Cancel3DMovement(WorldContext, Pawn);
 	}
 	
-	UHeightNavigationWorldSubsystem::AddMovingPawn(Pawn, Action);
+	UNavGridWorldSubsystem::AddMovingPawn(Pawn, Action);
 
 	return Action;
 }

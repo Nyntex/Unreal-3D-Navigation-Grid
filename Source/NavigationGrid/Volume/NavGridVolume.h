@@ -6,21 +6,25 @@
 #include "NavGridInfo.h"
 #include "GameFramework/Volume.h"
 #include "NavNode.h"
-#include "HeightNavigationVolume.generated.h"
+#include "NavigationGrid/NavGridStatics.h"
+#include "NavGridVolume.generated.h"
 
 
 UCLASS(HideCategories=(BrushSettings))
-class NAVIGATIONGRID_API AHeightNavigationVolume : public AVolume
+class NAVIGATIONGRID_API ANavGridVolume : public AVolume
 {
 	GENERATED_BODY()
 	
 	typedef TArray<F_YLayer> FGrid;
 	//Functions
 public:
-	AHeightNavigationVolume(const FObjectInitializer& Initializer);
+	ANavGridVolume(const FObjectInitializer& Initializer);
 	
-	void DrawBox(const FVector& Pos, const FColor& Color) const;
+	void DrawBox(const FVector& Pos, const FColor& Color, float Duration = 0.5f) const;
 
+	virtual void Tick(float DeltaSeconds) override;
+	void RenderGrid(float Duration = 0.4f);
+	
 	//Grid Functions
 	UFUNCTION(BlueprintCallable, CallInEditor, Category = "Height Navigation Volume")
 	void GenerateNavNodeGrid();
@@ -42,6 +46,7 @@ public:
 	void ClearGrid();
 	UFUNCTION(CallInEditor, BlueprintCallable, Category = "Height Navigation Volume")
 	void ShowGrid();
+	void SetShowGridType(EShowGridType ShowType = EShowGridType::Everything);
 
 	//Is the position of the node inside the the boundaries or not
 	static bool IsNodeValid(const FNavNode& Node, const FGrid& Grid);
@@ -73,6 +78,10 @@ public:
 	FVector GetWorldPositionFromNode(const FNavNode& Node) const;
 	
 	virtual void PostInitializeComponents() override;
+	
+#if WITH_EDITOR
+	virtual void PostEditMove(bool bFinished) override;
+#endif
 protected:
 	virtual void BeginPlay() override;
 	
@@ -91,10 +100,11 @@ protected:
 	UPROPERTY(EditInstanceOnly, Category = "Height Navigation Volume")
 	bool ShowDebugSettings = false;
 
-	//UPROPERTY(VisibleInstanceOnly, Category = "Height Navigation Volume", meta = (EditCondition = "showDebugSettings==true", EditConditionHides))
-	FGrid NavNodeGrid = FGrid();
+	UPROPERTY(BlueprintReadOnly)
+	TArray<F_YLayer> NavNodeGrid = FGrid();
 	FGridInfo GridInfo {};
 	TArray<FVector> UnblockedNodes = {};
+	EShowGridType ShowGridType = EShowGridType::None;
 
 	UPROPERTY(VisibleInstanceOnly, Category = "Height Navigation Volume", meta = (EditCondition = "ShowDebugSettings==true", EditConditionHides))
 	FVector StartPosition = FVector();
@@ -111,7 +121,7 @@ protected:
     int32 zNodes{ 0 };
 
 	UPROPERTY(VisibleInstanceOnly, Category = "Height Navigation Volume", meta = (EditCondition = "ShowDebugSettings==true", EditConditionHides))
-	TArray<AHeightNavigationVolume*> OverlappingVolumes = TArray<AHeightNavigationVolume*>();
+	TArray<ANavGridVolume*> OverlappingVolumes = TArray<ANavGridVolume*>();
 	
-	friend class UHeightNavigationWorldSubsystem;
+	friend class UNavGridWorldSubsystem;
 };

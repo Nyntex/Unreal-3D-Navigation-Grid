@@ -1,28 +1,60 @@
 // Fill out your copyright notice in the Description page of Project Settings.
 
 
-#include "HeightNavigationVolume.h"
+#include "NavGridVolume.h"
 
 #include "Kismet/KismetSystemLibrary.h"
 #include "NavigationGrid/NavigationGrid.h"
-#include "NavigationGrid/Subsystem/HeightNavigationWorldSubsystem.h"
+#include "NavigationGrid/Settings/NavGridDeveloperSettings.h"
+#include "NavigationGrid/Subsystem/NavGridWorldSubsystem.h"
 
 
-AHeightNavigationVolume::AHeightNavigationVolume(const FObjectInitializer& Initializer)
+ANavGridVolume::ANavGridVolume(const FObjectInitializer& Initializer)
     : Super(Initializer)
 {
-    PrimaryActorTick.bCanEverTick = false;
+    PrimaryActorTick.bCanEverTick = true;
+    PrimaryActorTick.TickInterval = 0.4f;
 }
 
-void AHeightNavigationVolume::DrawBox(const FVector& Pos, const FColor& Color) const
+void ANavGridVolume::DrawBox(const FVector& Pos, const FColor& Color, float Duration) const
 {
 #if !UE_BUILD_SHIPPING
     static FVector Size = FVector(25, 25, 25);
-    DrawDebugBox(GetWorld(), Pos, Size, Color, false, 4, 0, 15);
+    DrawDebugBox(GetWorld(), Pos, Size, Color, false, Duration, 0, 15);
 #endif
 }
 
-void AHeightNavigationVolume::GenerateNavNodeGrid()
+void ANavGridVolume::Tick(float DeltaSeconds)
+{
+    Super::Tick(DeltaSeconds);
+    
+    RenderGrid();
+}
+
+void ANavGridVolume::RenderGrid(float Duration)
+{
+    EnsureGridInfoIsSet();
+    for(int32 X = 0; X < xNodes; X++)
+    {
+        for(int32 Y = 0; Y < yNodes; Y++)
+        {
+            for(int32 Z = 0; Z < zNodes; Z++)
+            {
+                const FNavNode& CurrentNode = NavNodeGrid[X][Y][Z];
+                FVector WorldPosition = GetWorldPositionFromNode(CurrentNode);
+                
+                if ((ShowGridType & EShowGridType::Everything) == EShowGridType::Everything ||
+                    (CurrentNode.bBlocked && (ShowGridType & EShowGridType::Blocking) == EShowGridType::Blocking) ||
+                    (!CurrentNode.bBlocked && (ShowGridType & EShowGridType::Non_Blocking) == EShowGridType::Non_Blocking))
+                {
+                    DrawBox(WorldPosition, CurrentNode.bBlocked == true ? FColor::Red : FColor::Green, Duration);
+                }
+            }
+        }
+    }
+}
+
+void ANavGridVolume::GenerateNavNodeGrid()
 {
     TRACE_CPUPROFILER_EVENT_SCOPE_STR("AHeightNavigationVolume::GenerateNavNodeGrid")
     ClearGrid();
@@ -76,9 +108,17 @@ void AHeightNavigationVolume::GenerateNavNodeGrid()
 
     SetupNeighbors();
     //ShowGrid();
+    
+#if WITH_EDITOR
+    UWorld* World = GetWorld();
+    if (World->IsEditorWorld())
+    {
+        Modify();
+    }
+#endif
 }
 
-void AHeightNavigationVolume::SetupNeighbors()
+void ANavGridVolume::SetupNeighbors()
 {
     TRACE_CPUPROFILER_EVENT_SCOPE_STR("AHeightNavigationVolume::SetupNeighbors")
     if (IsGridEmpty())
@@ -135,7 +175,7 @@ void AHeightNavigationVolume::SetupNeighbors()
     }
 }
 
-void AHeightNavigationVolume::ClearGrid()
+void ANavGridVolume::ClearGrid()
 {
     TRACE_CPUPROFILER_EVENT_SCOPE_STR("AHeightNavigationVolume::ClearGrid")
     if (IsGridEmpty())
@@ -154,7 +194,15 @@ void AHeightNavigationVolume::ClearGrid()
     NavNodeGrid.Empty();
 }
 
-void AHeightNavigationVolume::ShowGrid()
+void ANavGridVolume::ShowGrid()
+{
+    EShowGridType ShowType = ShowGridType;
+    ShowGridType = EShowGridType::Everything;
+    RenderGrid(5.f);
+    ShowGridType = ShowType;
+}
+
+void ANavGridVolume::SetShowGridType(EShowGridType ShowType)
 {
 #if WITH_EDITOR
     TRACE_CPUPROFILER_EVENT_SCOPE_STR("AHeightNavigationVolume::ShowGrid")
@@ -162,29 +210,35 @@ void AHeightNavigationVolume::ShowGrid()
     {
         return;
     }
-    
-    EnsureGridInfoIsSet();
-    for(int x = 0; x < xNodes; x++)
-    {
-        for(int y = 0; y < yNodes; y++)
-        {
-            for(int z = 0; z < zNodes; z++)
-            {
-                const FNavNode& CurrentNode = NavNodeGrid[x][y][z];
-                FVector WorldPosition = GetWorldPositionFromNode(CurrentNode);
-                DrawBox(WorldPosition, NavNodeGrid[x][y][z].bBlocked == true ? FColor::Red : FColor::Green);
-            }
-        }
-    }
+    ShowGridType = ShowType;
+    // EnsureGridInfoIsSet();
+    // for(int32 X = 0; X < xNodes; X++)
+    // {
+    //     for(int32 Y = 0; Y < yNodes; Y++)
+    //     {
+    //         for(int32 Z = 0; Z < zNodes; Z++)
+    //         {
+    //             const FNavNode& CurrentNode = NavNodeGrid[X][Y][Z];
+    //             FVector WorldPosition = GetWorldPositionFromNode(CurrentNode);
+    //             
+    //             if (ShowType == EShowGridType::Everything ||
+    //                 (CurrentNode.bBlocked && ShowType == EShowGridType::Blocking) ||
+    //                 (!CurrentNode.bBlocked && ShowType == EShowGridType::Non_Blocking))
+    //             {
+    //                 DrawBox(WorldPosition, CurrentNode.bBlocked == true ? FColor::Red : FColor::Green);
+    //             }
+    //         }
+    //     }
+    // }
 #endif
 }
 
-bool AHeightNavigationVolume::IsNodeValid(const FNavNode& Node, const FGrid& Grid)
+bool ANavGridVolume::IsNodeValid(const FNavNode& Node, const FGrid& Grid)
 {
     return IsNodeValid(Node.X, Node.Y, Node.Z, Grid);
 }
 
-bool AHeightNavigationVolume::IsNodeValid(int32 X, int32 Y, int32 Z, const FGrid& Grid)
+bool ANavGridVolume::IsNodeValid(int32 X, int32 Y, int32 Z, const FGrid& Grid)
 {
     if (!IsGridValid(Grid))
     {
@@ -197,7 +251,7 @@ bool AHeightNavigationVolume::IsNodeValid(int32 X, int32 Y, int32 Z, const FGrid
 }
 
 
-void AHeightNavigationVolume::GetNeighbors(const FNavNode& Node, const FGrid& Grid, TArray<FNavNode>& Neighbors)
+void ANavGridVolume::GetNeighbors(const FNavNode& Node, const FGrid& Grid, TArray<FNavNode>& Neighbors)
 {
     TRACE_CPUPROFILER_EVENT_SCOPE_STR("AHeightNavigationVolume::GetNeighbors")
     if (IsGridEmpty())
@@ -225,12 +279,12 @@ void AHeightNavigationVolume::GetNeighbors(const FNavNode& Node, const FGrid& Gr
     if (bDown) Neighbors.Add(Grid[Node.X][Node.Y][Node.Z - 1]);
 }
 
-bool AHeightNavigationVolume::IsUnblocked(const FNavNode& Node, const FGrid& Grid)
+bool ANavGridVolume::IsUnblocked(const FNavNode& Node, const FGrid& Grid)
 {
     return IsUnblocked(Node.X, Node.Y, Node.Z, Grid);
 }
 
-bool AHeightNavigationVolume::IsUnblocked(int32 X, int32 Y, int32 Z, const FGrid& Grid)
+bool ANavGridVolume::IsUnblocked(int32 X, int32 Y, int32 Z, const FGrid& Grid)
 {
     if (!IsGridValid(Grid))
     {
@@ -245,17 +299,17 @@ bool AHeightNavigationVolume::IsUnblocked(int32 X, int32 Y, int32 Z, const FGrid
     return !Grid[X][Y][Z].bBlocked;
 }
 
-bool AHeightNavigationVolume::IsDestination(const FNavNode& Node, const FNavNode& Goal)
+bool ANavGridVolume::IsDestination(const FNavNode& Node, const FNavNode& Goal)
 {
     return (Node == Goal);
 }
 
-bool AHeightNavigationVolume::IsDestination(int32 X, int32 Y, int32 Z, const FNavNode& Goal)
+bool ANavGridVolume::IsDestination(int32 X, int32 Y, int32 Z, const FNavNode& Goal)
 {
     return (X == Goal.X && Y == Goal.Y && Z == Goal.Z);
 }
 
-bool AHeightNavigationVolume::IsGridValid(const FGrid& Grid)
+bool ANavGridVolume::IsGridValid(const FGrid& Grid)
 {
     if (Grid.IsEmpty() || 
        Grid[0].IsEmpty() ||
@@ -267,12 +321,12 @@ bool AHeightNavigationVolume::IsGridValid(const FGrid& Grid)
     return true;
 }
 
-FNavNode& AHeightNavigationVolume::GetNavNode(const FVector& GridPosition)
+FNavNode& ANavGridVolume::GetNavNode(const FVector& GridPosition)
 {
     return NavNodeGrid[GridPosition.X][GridPosition.Y][GridPosition.Z];
 }
 
-int32 AHeightNavigationVolume::GetGridWidth(const FGrid& Grid)
+int32 ANavGridVolume::GetGridWidth(const FGrid& Grid)
 {
     if (!IsGridValid(Grid))
     {
@@ -281,7 +335,7 @@ int32 AHeightNavigationVolume::GetGridWidth(const FGrid& Grid)
     return Grid.Num();
 }
 
-int32 AHeightNavigationVolume::GetGridDepth(const FGrid& Grid)
+int32 ANavGridVolume::GetGridDepth(const FGrid& Grid)
 {
     if (!IsGridValid(Grid))
     {
@@ -290,7 +344,7 @@ int32 AHeightNavigationVolume::GetGridDepth(const FGrid& Grid)
     return Grid[0].Num();
 }
 
-int32 AHeightNavigationVolume::GetGridHeight(const FGrid& Grid)
+int32 ANavGridVolume::GetGridHeight(const FGrid& Grid)
 {
     if (!IsGridValid(Grid))
     {
@@ -299,7 +353,7 @@ int32 AHeightNavigationVolume::GetGridHeight(const FGrid& Grid)
     return Grid[0][0].Num();
 }
 
-FVector AHeightNavigationVolume::GetGridSize(const FGrid& Grid)
+FVector ANavGridVolume::GetGridSize(const FGrid& Grid)
 {
     if (!IsGridValid(Grid))
     {
@@ -309,13 +363,13 @@ FVector AHeightNavigationVolume::GetGridSize(const FGrid& Grid)
     return FVector(Grid.Num(), Grid[0].Num(), Grid[0][0].Num());
 }
 
-const FGridInfo& AHeightNavigationVolume::GetGridInfo()
+const FGridInfo& ANavGridVolume::GetGridInfo()
 {
     EnsureGridInfoIsSet();
     return GridInfo;
 }
 
-FNavNode AHeightNavigationVolume::GetNodeFromPosition(const FVector& Position, const FGridInfo& GridInfo)
+FNavNode ANavGridVolume::GetNodeFromPosition(const FVector& Position, const FGridInfo& GridInfo)
 {
     TRACE_CPUPROFILER_EVENT_SCOPE_STR("AHeightNavigationVolume::GetNodeFromPosition");
     
@@ -384,7 +438,7 @@ FNavNode AHeightNavigationVolume::GetNodeFromPosition(const FVector& Position, c
     }
 
     //FVector tempPos = Position;
-    FVector NodePos = HeightNavStatics::GetWorldPositionFromNode(GridInfo.Grid()[X][Y][Z], GridInfo);
+    FVector NodePos = NavGridStatics::GetWorldPositionFromNode(GridInfo.Grid()[X][Y][Z], GridInfo);
     float ClosestDistance = FVector::Distance(NodePos, Position);
     if (ClosestDistance < GridInfo.DistanceBetweenNodes / 2)
     {
@@ -412,7 +466,7 @@ FNavNode AHeightNavigationVolume::GetNodeFromPosition(const FVector& Position, c
         FVector ToCheck = FVector(X + Direction.X, Y + Direction.Y, Z + Direction.Z);
         if (IsNodeValid(ToCheck.X, ToCheck.Y, ToCheck.Z, GridInfo.Grid()))
         {
-            Distance = FVector::Distance(Position, HeightNavStatics::GetWorldPositionFromNode(GridInfo.Grid()[ToCheck.X][ToCheck.Y][ToCheck.Z], GridInfo));
+            Distance = FVector::Distance(Position, NavGridStatics::GetWorldPositionFromNode(GridInfo.Grid()[ToCheck.X][ToCheck.Y][ToCheck.Z], GridInfo));
             if(ClosestDistance > Distance)
             {
                 ClosestDistance = Distance;
@@ -487,7 +541,7 @@ FNavNode AHeightNavigationVolume::GetNodeFromPosition(const FVector& Position, c
         {
             if(!NodesToCheck[i].bBlocked)
             {
-                Distance = FVector::Distance(HeightNavStatics::GetWorldPositionFromNode(NodesToCheck[i], GridInfo), Position);
+                Distance = FVector::Distance(NavGridStatics::GetWorldPositionFromNode(NodesToCheck[i], GridInfo), Position);
                 if(Distance < ClosestDistance)
                 {
                     ClosestDistance = Distance;
@@ -517,23 +571,27 @@ FNavNode AHeightNavigationVolume::GetNodeFromPosition(const FVector& Position, c
 
 #if WITH_EDITOR
     if(ClosestNode.bBlocked)
+    {
 		GEditor->AddOnScreenDebugMessage(INDEX_NONE, 5, FColor::Red,
         TEXT("NavGrid GetNodeFromPosition - Node is still blocked"));
+    }
 #endif
     if (ClosestNode.bBlocked)
+    {
         UE_LOG(LogNavigationGrid, Error, TEXT("NavGrid GetNodeFromPosition - Node is still blocked"));
+    }
 
     return ClosestNode;
 }
 
-FVector AHeightNavigationVolume::GetWorldPositionFromNode(const FNavNode& Node) const
+FVector ANavGridVolume::GetWorldPositionFromNode(const FNavNode& Node) const
 {
     TRACE_CPUPROFILER_EVENT_SCOPE_STR("AHeightNavigationVolume::GetWorldPositionFromNode")
     
-    const FVector extents = GetExtents();
-    FVector x = GetActorForwardVector() * extents.X;
-    FVector y = GetActorRightVector() * extents.Y;
-    FVector z = GetActorUpVector() * extents.Z;
+    const FVector Extents = GetExtents();
+    FVector x = GetActorForwardVector() * Extents.X;
+    FVector y = GetActorRightVector() * Extents.Y;
+    FVector z = GetActorUpVector() * Extents.Z;
     
     const FVector StartPos = -(x + y + z);
     
@@ -544,18 +602,18 @@ FVector AHeightNavigationVolume::GetWorldPositionFromNode(const FNavNode& Node) 
     return StartPos + x + y + z + GetActorLocation();
 }
 
-void AHeightNavigationVolume::BeginPlay()
+void ANavGridVolume::BeginPlay()
 {
     Super::BeginPlay();
 }
 
-FGridInfo AHeightNavigationVolume::MakeGridInfo() const
+FGridInfo ANavGridVolume::MakeGridInfo() const
 {
     TRACE_CPUPROFILER_EVENT_SCOPE_STR("AHeightNavigationVolume::MakeGridInfo")
     return FGridInfo(FVector(xNodes, yNodes, zNodes), GetTransform(), GetExtents(), StartPosition, EndPosition, DistanceBetweenNodes, &NavNodeGrid);
 }
 
-void AHeightNavigationVolume::EnsureGridInfoIsSet()
+void ANavGridVolume::EnsureGridInfoIsSet()
 {
     if (!GridInfo.bValid)
     {
@@ -567,25 +625,36 @@ void AHeightNavigationVolume::EnsureGridInfoIsSet()
     }
 }
 
-void AHeightNavigationVolume::UpdateGridInfo()
+void ANavGridVolume::UpdateGridInfo()
 {
     GridInfo = MakeGridInfo();
 }
 
-void AHeightNavigationVolume::PostInitializeComponents()
+void ANavGridVolume::PostInitializeComponents()
 {
     Super::PostInitializeComponents();
     GenerateNavNodeGrid();
     
-    UHeightNavigationWorldSubsystem::RegisterVolume(this);
+    UNavGridWorldSubsystem::RegisterVolume(this);
 }
 
-FVector AHeightNavigationVolume::GetExtents() const
+void ANavGridVolume::PostEditMove(bool bFinished)
+{
+    if (bFinished &&
+        UNavGridDeveloperSettings::GetVolumesAutoGenerateGrid())
+    {
+        GenerateNavNodeGrid();
+    }
+    
+    Super::PostEditMove(bFinished);
+}
+
+FVector ANavGridVolume::GetExtents() const
 {
     return (FVector(abs(GetActorScale().X), abs(GetActorScale().Y), abs(GetActorScale().Z)) * 100);
 }
 
-bool AHeightNavigationVolume::IsGridEmpty() const
+bool ANavGridVolume::IsGridEmpty() const
 {
     if (NavNodeGrid.IsEmpty() ||
         NavNodeGrid[0].yLayer.IsEmpty() ||
@@ -597,7 +666,7 @@ bool AHeightNavigationVolume::IsGridEmpty() const
     return false;
 }
 
-void AHeightNavigationVolume::InitializeNodeCount()
+void ANavGridVolume::InitializeNodeCount()
 {
     TRACE_CPUPROFILER_EVENT_SCOPE_STR("AHeightNavigationVolume::InitializeNodeCount")
     xNodes = ((GetExtents().X * 2) / DistanceBetweenNodes) + 1;
@@ -605,7 +674,7 @@ void AHeightNavigationVolume::InitializeNodeCount()
     zNodes = ((GetExtents().Z * 2) / DistanceBetweenNodes) + 1;
 }
 
-FVector AHeightNavigationVolume::GetRandomMovablePosition()
+FVector ANavGridVolume::GetRandomMovablePosition()
 {
     TRACE_CPUPROFILER_EVENT_SCOPE_STR("AHeightNavigationVolume::GetRandomMovablePosition")
     
@@ -633,13 +702,13 @@ FVector AHeightNavigationVolume::GetRandomMovablePosition()
     return GetWorldPositionFromNode(GetNavNode(UnblockedNodes[Index]));
 }
 
-float AHeightNavigationVolume::CalculateHeuristicDistance(float X, float Y, float Z, const FNavNode& GoalNode)
+float ANavGridVolume::CalculateHeuristicDistance(float X, float Y, float Z, const FNavNode& GoalNode)
 {
     float h = abs(X - GoalNode.X) + abs(Y - GoalNode.Y) + abs(Z - GoalNode.Z);
     return h;
 }
 
-bool AHeightNavigationVolume::IsInsideVolume(const FVector& Position, const FGridInfo& GridInfo)
+bool ANavGridVolume::IsInsideVolume(const FVector& Position, const FGridInfo& GridInfo)
 {
     TRACE_CPUPROFILER_EVENT_SCOPE_STR("AHeightNavigationVolume::IsInsideVolume")
     

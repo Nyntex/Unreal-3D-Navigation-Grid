@@ -3,7 +3,7 @@
 #include "Volume/NavGridInfo.h"
 #include "Volume/NavNode.h"
 
-namespace HeightNavStatics
+namespace NavGridStatics
 {
 	static FVector DirectionToLocation(const FVector& StartLocation, const FVector& Location)
 	{
@@ -25,8 +25,19 @@ namespace HeightNavStatics
 };
 
 UENUM()
-enum class NavGridPathFindingSuccess : uint8
+enum class ENavGridPathFindingSuccess : uint8
 {
 	Success,
 	Failed
 };
+
+UENUM()
+enum class EShowGridType : uint8
+{
+	None = 0,
+	Blocking = 1<<0,
+	Non_Blocking = 1<<1,
+	Everything = Blocking + Non_Blocking,
+	MAX
+};
+ENUM_CLASS_FLAGS(EShowGridType)

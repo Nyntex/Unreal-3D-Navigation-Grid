@@ -4,9 +4,9 @@
 #include "LAMoveToLocationOrActor3D.h"
 
 #include "Kismet/KismetMathLibrary.h"
-#include "NavigationGrid/HeightNavStatics.h"
+#include "NavigationGrid/NavGridStatics.h"
 #include "NavigationGrid/NavigationGrid.h"
-#include "NavigationGrid/Subsystem/HeightNavigationWorldSubsystem.h"
+#include "NavigationGrid/Subsystem/NavGridWorldSubsystem.h"
 
 
 #define ResponseLatentInfo LatentActionInfo.ExecutionFunction, LatentActionInfo.Linkage, LatentActionInfo.CallbackTarget
@@ -36,13 +36,13 @@ void ULAMoveToLocationOrActor3D::MoveToActorOrLocation3D(const UObject* WorldCon
 	switch (InputPins) {
 	case EMoveInputPins::Start:
 	{
-		UHeightNavigationWorldSubsystem::Cancel3DMovement(WorldContext, Pawn);
+		UNavGridWorldSubsystem::Cancel3DMovement(WorldContext, Pawn);
 		
 		//Even though this instance is getting created with new, I do not have to worry about deleting it, Unreal does it for me
 		FLatentMoveToActorOrLocation3D* Action = new FLatentMoveToActorOrLocation3D(LatentInfo, OutputPins, Pawn, MoveLocation, CurrentMoveDirection);
 		LatentActionManager.AddNewAction(LatentInfo.CallbackTarget, LatentInfo.UUID, Action);
 		
-		UHeightNavigationWorldSubsystem::AddMovingPawn(Pawn, LatentInfo.UUID);
+		UNavGridWorldSubsystem::AddMovingPawn(Pawn, LatentInfo.UUID);
 	}
 	default:
 		{}
@@ -137,7 +137,7 @@ void FLatentMoveToActorOrLocation3D::GetNewPath()
 	}
 
 	//Check for Nav Grid
-	UHeightNavigationWorldSubsystem* Subsystem = UHeightNavigationWorldSubsystem::Get(MovementTarget);
+	UNavGridWorldSubsystem* Subsystem = UNavGridWorldSubsystem::Get(MovementTarget);
 	if(!IsValid(Subsystem))
 	{
 #if WITH_EDITOR
@@ -150,7 +150,7 @@ void FLatentMoveToActorOrLocation3D::GetNewPath()
 	}
 
 	//Generate a path through Nav Grid
-	NavGridPathFindingSuccess Success = NavGridPathFindingSuccess::Failed;
+	ENavGridPathFindingSuccess Success = ENavGridPathFindingSuccess::Failed;
 	Subsystem->FindPath(MovementTarget->GetActorLocation(), nullptr, MoveLocation, nullptr, Success, Path);
 
 #if WITH_EDITOR
@@ -169,7 +169,7 @@ void FLatentMoveToActorOrLocation3D::GetNewPath()
 void FLatentMoveToActorOrLocation3D::UpdateMovement()
 {
 	FVector TargetLocation = IsValid(MovementTarget) ? MovementTarget->GetActorLocation() : MoveLocation;
-	CurrentMoveDirection = HeightNavStatics::DirectionToLocation(TargetLocation, Path[PathIndex]);
+	CurrentMoveDirection = NavGridStatics::DirectionToLocation(TargetLocation, Path[PathIndex]);
 	MoveInDirection(CurrentMoveDirection);
 
 	//is close enough to move to next point?

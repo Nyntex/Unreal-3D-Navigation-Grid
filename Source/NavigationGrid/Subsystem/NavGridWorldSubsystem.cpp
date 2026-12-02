@@ -1,37 +1,68 @@
 ﻿// Fill out your copyright notice in the Description page of Project Settings.
 
 
-#include "HeightNavigationWorldSubsystem.h"
+#include "NavGridWorldSubsystem.h"
 
 #include <queue>
 
-#include "NavigationGrid/HeightNavStatics.h"
+#include "Kismet/KismetStringLibrary.h"
+#include "NavigationGrid/NavGridStatics.h"
 #include "NavigationGrid/NavigationGrid.h"
-#include "NavigationGrid/Volume/HeightNavigationVolume.h"
+#include "NavigationGrid/LatentAction/LAMoveToLocationOrActor3D.h"
+#include "NavigationGrid/Settings/NavGridDeveloperSettings.h"
+#include "NavigationGrid/Volume/NavGridVolume.h"
 
-UHeightNavigationWorldSubsystem* UHeightNavigationWorldSubsystem::Get(const UObject* WorldContextObject)
+UNavGridWorldSubsystem* UNavGridWorldSubsystem::Get(const UObject* WorldContextObject)
 {
 	UWorld* World = IsValid(WorldContextObject) ? WorldContextObject->GetWorld() : nullptr;
 	if (IsValid(World))
 	{
-		return World->GetSubsystem<UHeightNavigationWorldSubsystem>();
+		return World->GetSubsystem<UNavGridWorldSubsystem>();
 	}
 	return nullptr;
 }
 
-void UHeightNavigationWorldSubsystem::Initialize(FSubsystemCollectionBase& Collection)
+void UNavGridWorldSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
+	
+	// RegisteredConsoleCommands.Add(IConsoleManager::Get().RegisterConsoleCommand(
+	// TEXT("r.NavGrid.ShowGrids"),
+	// TEXT("Set the value corresponding to what kind of things you want to see:\n")
+	// TEXT("	0 = Everything, \n")
+	// TEXT("	1 = Only Blocking, \n")
+	// TEXT("	2 = Only Non-Blocking, \n"),
+	// FConsoleCommandWithWorldAndArgsDelegate::CreateUObject(this, &UHeightNavigationWorldSubsystem::ShowRegisteredGrids)
+	// ));
+	
+	IConsoleManager::Get().RegisterConsoleCommand(
+	TEXT("r.NavGrid.ShowGrids"),
+	TEXT("Set the value corresponding to what kind of things you want to see:\n")
+	TEXT("	0 = Everything, \n")
+	TEXT("	1 = Only Blocking, \n")
+	TEXT("	2 = Only Non-Blocking, \n"),
+	FConsoleCommandWithArgsDelegate::CreateUObject(this, &UNavGridWorldSubsystem::ShowRegisteredGrids)
+	);
 }
 
-void UHeightNavigationWorldSubsystem::Deinitialize()
+void UNavGridWorldSubsystem::Deinitialize()
 {
+	for (IConsoleCommand* Command : RegisteredConsoleCommands)
+	{
+		if (!Command)
+		{
+			continue;
+		}
+		IConsoleManager::Get().UnregisterConsoleObject(Command);
+	}
+	RegisteredConsoleCommands.Empty();
+	
 	Super::Deinitialize();
 }
 
-void UHeightNavigationWorldSubsystem::Cancel3DMovement(const UObject* WorldContext, APawn* Pawn)
+void UNavGridWorldSubsystem::Cancel3DMovement(const UObject* WorldContext, APawn* Pawn)
 {
-	UHeightNavigationWorldSubsystem* Subsystem = Get(WorldContext);
+	UNavGridWorldSubsystem* Subsystem = Get(WorldContext);
 	if (!IsValid(Pawn) ||
 		!IsValid(Subsystem))
 	{
@@ -43,11 +74,11 @@ void UHeightNavigationWorldSubsystem::Cancel3DMovement(const UObject* WorldConte
 	Subsystem->CancelLatentActionForPawn(Pawn);
 }
 
-void UHeightNavigationWorldSubsystem::AddMovingPawn(APawn* Pawn, UAAMoveToLocationOrActor3D* AsyncAction)
+void UNavGridWorldSubsystem::AddMovingPawn(APawn* Pawn, UAAMoveToLocationOrActor3D* AsyncAction)
 {
     TRACE_CPUPROFILER_EVENT_SCOPE_STR("UHeightNavigationWorldSubsystem::AddMovingPawn")
 	
-	UHeightNavigationWorldSubsystem* Subsystem = Get(Pawn);
+	UNavGridWorldSubsystem* Subsystem = Get(Pawn);
 	//specifically not checking the action as an attempt was made to add a new moving pawn
 	if (!IsValid(Pawn) ||
 		!IsValid(Subsystem))
@@ -70,12 +101,12 @@ void UHeightNavigationWorldSubsystem::AddMovingPawn(APawn* Pawn, UAAMoveToLocati
 	}
 	
 	Subsystem->AsyncMovingPawns.Add(Pawn, AsyncAction);
-	AsyncAction->FinishedDelegate.AddDynamic(Subsystem, &UHeightNavigationWorldSubsystem::OnAsyncActionFinished);
+	AsyncAction->FinishedDelegate.AddDynamic(Subsystem, &UNavGridWorldSubsystem::OnAsyncActionFinished);
 }
 
-void UHeightNavigationWorldSubsystem::AddMovingPawn(APawn* Pawn, int32 LatentActionUUID)
+void UNavGridWorldSubsystem::AddMovingPawn(APawn* Pawn, int32 LatentActionUUID)
 {
-	UHeightNavigationWorldSubsystem* Subsystem = Get(Pawn);
+	UNavGridWorldSubsystem* Subsystem = Get(Pawn);
 	//specifically not checking the action as an attempt was made to add a new moving pawn
 	if (!IsValid(Pawn) ||
 		!IsValid(Subsystem))
@@ -95,10 +126,10 @@ void UHeightNavigationWorldSubsystem::AddMovingPawn(APawn* Pawn, int32 LatentAct
 	Subsystem->LatentMovingPawns.Add(Pawn, LatentActionUUID);
 }
 
-void UHeightNavigationWorldSubsystem::RegisterVolume(AHeightNavigationVolume* Volume)
+void UNavGridWorldSubsystem::RegisterVolume(ANavGridVolume* Volume)
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE_STR("UHeightNavigationWorldSubsystem::RegisterVolume")
-	UHeightNavigationWorldSubsystem* Subsystem = Get(Volume);
+	UNavGridWorldSubsystem* Subsystem = Get(Volume);
 	if (!IsValid(Volume) ||
 		!IsValid(Subsystem))
 	{
@@ -108,10 +139,10 @@ void UHeightNavigationWorldSubsystem::RegisterVolume(AHeightNavigationVolume* Vo
 	Subsystem->RegisteredVolumes.Add(Volume);
 }
 
-void UHeightNavigationWorldSubsystem::UnregisterVolume(AHeightNavigationVolume* Volume)
+void UNavGridWorldSubsystem::UnregisterVolume(ANavGridVolume* Volume)
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE_STR("UHeightNavigationWorldSubsystem::UnregisterVolume")
-	UHeightNavigationWorldSubsystem* Subsystem = Get(Volume);
+	UNavGridWorldSubsystem* Subsystem = Get(Volume);
 	if (!IsValid(Volume) ||
 		!IsValid(Subsystem))
 	{
@@ -122,9 +153,9 @@ void UHeightNavigationWorldSubsystem::UnregisterVolume(AHeightNavigationVolume* 
 	Subsystem->ClearInvalidVolumes();
 }
 
-bool UHeightNavigationWorldSubsystem::IsPawnBeingMoved(APawn* Pawn)
+bool UNavGridWorldSubsystem::IsPawnBeingMoved(APawn* Pawn)
 {
-	UHeightNavigationWorldSubsystem* Subsystem = Get(Pawn);
+	UNavGridWorldSubsystem* Subsystem = Get(Pawn);
 	if (!IsValid(Pawn) ||
 		!IsValid(Subsystem))
 	{
@@ -134,10 +165,10 @@ bool UHeightNavigationWorldSubsystem::IsPawnBeingMoved(APawn* Pawn)
 		Subsystem->LatentMovingPawns.Contains(Pawn);
 }
 
-AHeightNavigationVolume* UHeightNavigationWorldSubsystem::GetNavGridVolumeForLocations(const UObject* WorldContext,
+ANavGridVolume* UNavGridWorldSubsystem::GetNavGridVolumeForLocations(const UObject* WorldContext,
                                                                                        const FVector& StartPosition, const FVector& EndPosition)
 {
-	UHeightNavigationWorldSubsystem* Subsystem = Get(WorldContext);
+	UNavGridWorldSubsystem* Subsystem = Get(WorldContext);
 	if (!IsValid(Subsystem))
 	{
 		return nullptr;
@@ -145,7 +176,7 @@ AHeightNavigationVolume* UHeightNavigationWorldSubsystem::GetNavGridVolumeForLoc
 	return Subsystem->GetNavGridVolumeForLocations_Internal(StartPosition, EndPosition);
 }
 
-void UHeightNavigationWorldSubsystem::OnAsyncActionFinished(UAAMoveToLocationOrActor3D* AsyncAction)
+void UNavGridWorldSubsystem::OnAsyncActionFinished(UAAMoveToLocationOrActor3D* AsyncAction)
 {
 	if (!IsValid(AsyncAction) ||
 		!IsValid(AsyncAction->MovingTarget))
@@ -157,8 +188,8 @@ void UHeightNavigationWorldSubsystem::OnAsyncActionFinished(UAAMoveToLocationOrA
 	AsyncMovingPawns.Remove(AsyncAction->MovingTarget);
 }
 
-void UHeightNavigationWorldSubsystem::FindPath(const FVector& StartPos, AActor* StartActor, const FVector& GoalPos, AActor* GoalActor, 
-	NavGridPathFindingSuccess& ReturnValue, TArray<FVector>& Path)
+void UNavGridWorldSubsystem::FindPath(const FVector& StartPos, AActor* StartActor, const FVector& GoalPos, AActor* GoalActor, 
+	ENavGridPathFindingSuccess& ReturnValue, TArray<FVector>& Path)
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE_STR(__FUNCTION__)
 	
@@ -174,9 +205,9 @@ void UHeightNavigationWorldSubsystem::FindPath(const FVector& StartPos, AActor* 
 		GoalPosition = GoalActor->GetActorLocation();
 	}
 	
-	AHeightNavigationVolume* Volume = GetNavGridVolumeForLocations_Internal(StartPosition, GoalPosition);
+	ANavGridVolume* Volume = GetNavGridVolumeForLocations_Internal(StartPosition, GoalPosition);
 	
-	ReturnValue = NavGridPathFindingSuccess::Failed;
+	ReturnValue = ENavGridPathFindingSuccess::Failed;
 	Path.Empty();
 	if (Volume->IsGridEmpty())
 	{
@@ -235,7 +266,7 @@ void UHeightNavigationWorldSubsystem::FindPath(const FVector& StartPos, AActor* 
 	if (Volume->IsDestination(StartNode, GoalNode))
 	{
 		Path.Add(GoalPos);
-		ReturnValue = NavGridPathFindingSuccess::Success;
+		ReturnValue = ENavGridPathFindingSuccess::Success;
 		return;
 	}
 	
@@ -317,22 +348,47 @@ void UHeightNavigationWorldSubsystem::FindPath(const FVector& StartPos, AActor* 
     }
 	
 	//check if goal is reached
-	if (CurrentNode != GoalNode)
+	if (CurrentNode != GoalNode &&
+		UNavGridDeveloperSettings::GetPathFindUseIncompletePath())
 	{
 		UE_LOG(LogNavigationGrid, Warning, TEXT("Pathfinding could not find a path to the goal. Using closest Node as goal"))
 		CurrentNode = ClosestNodeFound;
 	}
 	
-	ReturnValue = NavGridPathFindingSuccess::Success;
+	ReturnValue = ENavGridPathFindingSuccess::Success;
 	Path = BacktrackPath(StartNode, CurrentNode, CheckedNodes, GridInfo);
 }
 
-AHeightNavigationVolume* UHeightNavigationWorldSubsystem::GetNavGridVolumeForLocations_Internal(const FVector& StartPosition,
+void UNavGridWorldSubsystem::ShowRegisteredGrids(const TArray<FString>& Args)
+{
+	int32 ShowType = 0;
+	if (!Args.IsEmpty())
+	{
+		ShowType = UKismetStringLibrary::Conv_StringToInt(Args[0]);
+	}
+	
+	if (ShowType >= static_cast<int>(EShowGridType::MAX))
+	{
+		return;
+	}
+	
+	for (ANavGridVolume* Volume : RegisteredVolumes)
+	{
+		if (!IsValid(Volume))
+		{
+			continue;
+		}
+		
+		Volume->SetShowGridType(static_cast<EShowGridType>(ShowType));
+	}
+}
+
+ANavGridVolume* UNavGridWorldSubsystem::GetNavGridVolumeForLocations_Internal(const FVector& StartPosition,
                                                                                                 const FVector& EndPosition) const
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE_STR("UHeightNavigationWorldSubsystem::GetNavGridVolumeForLocations")
 	
-	for(AHeightNavigationVolume* Volume : RegisteredVolumes)
+	for(ANavGridVolume* Volume : RegisteredVolumes)
 	{
 		if (!IsValid(Volume))
 		{
@@ -350,7 +406,7 @@ AHeightNavigationVolume* UHeightNavigationWorldSubsystem::GetNavGridVolumeForLoc
 	return nullptr;
 }
 
-void UHeightNavigationWorldSubsystem::CancelAsyncActionForPawn(APawn const* Pawn)
+void UNavGridWorldSubsystem::CancelAsyncActionForPawn(APawn const* Pawn)
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE_STR("UHeightNavigationWorldSubsystem::CancelAsyncActionForPawn")
 	
@@ -369,7 +425,7 @@ void UHeightNavigationWorldSubsystem::CancelAsyncActionForPawn(APawn const* Pawn
 	}
 }
 
-void UHeightNavigationWorldSubsystem::CancelLatentActionForPawn(APawn* Pawn)
+void UNavGridWorldSubsystem::CancelLatentActionForPawn(APawn* Pawn)
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE_STR("UHeightNavigationWorldSubsystem::CancelLatentActionForPawn")
 	
@@ -392,7 +448,7 @@ void UHeightNavigationWorldSubsystem::CancelLatentActionForPawn(APawn* Pawn)
 	}
 }
 
-void UHeightNavigationWorldSubsystem::ClearInvalidVolumes()
+void UNavGridWorldSubsystem::ClearInvalidVolumes()
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE_STR("UHeightNavigationWorldSubsystem::ClearInvalidVolumes")
 	for (int32 i = RegisteredVolumes.Num()-1; i >= 0; --i)
@@ -404,7 +460,7 @@ void UHeightNavigationWorldSubsystem::ClearInvalidVolumes()
 	}
 }
 
-TArray<FVector> UHeightNavigationWorldSubsystem::BacktrackPath(const FNavNode& StartNode, const FNavNode& GoalNode,
+TArray<FVector> UNavGridWorldSubsystem::BacktrackPath(const FNavNode& StartNode, const FNavNode& GoalNode,
 	const TMap<FVector, FNavNode>& CheckedNodes, const FGridInfo& GridInfo) const
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE_STR("UHeightNavigationWorldSubsystem::BacktrackPath")
@@ -413,7 +469,7 @@ TArray<FVector> UHeightNavigationWorldSubsystem::BacktrackPath(const FNavNode& S
 	Path.Reserve(GoalNode.gCost);
 	
 	const FNavNode* CurrentNode = &GoalNode;
-	Path.Add(HeightNavStatics::GetWorldPositionFromNode(*CurrentNode, GridInfo));
+	Path.Add(NavGridStatics::GetWorldPositionFromNode(*CurrentNode, GridInfo));
 	
 	while (CurrentNode && *CurrentNode != StartNode)
 	{
@@ -424,7 +480,7 @@ TArray<FVector> UHeightNavigationWorldSubsystem::BacktrackPath(const FNavNode& S
 			return {};
 		}
 		CurrentNode = FoundNode;
-		Path.Add(HeightNavStatics::GetWorldPositionFromNode(*CurrentNode, GridInfo));
+		Path.Add(NavGridStatics::GetWorldPositionFromNode(*CurrentNode, GridInfo));
 	}
 	
 	{
