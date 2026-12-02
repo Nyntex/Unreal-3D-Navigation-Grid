@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include "NavigationGrid/Interfaces/NavGridPathfindRequester.h"
 #include "UObject/Object.h"
 #include "LAMoveToLocationOrActor3D.generated.h"
 
@@ -51,7 +52,7 @@ public:
 		EMoveOutputPins& OutputPins, const FVector& MoveLocation, FVector& CurrentMoveDirection);
 };
 
-class FLatentMoveToActorOrLocation3D : public FPendingLatentAction
+class FLatentMoveToActorOrLocation3D : public FPendingLatentAction, public INavGridPathfindRequester
 {
 	
 public:
@@ -76,6 +77,7 @@ public:
 		Output = EMoveOutputPins::OnStarted;
 		IsFirstCall = true;
 		CurrentMoveDirection = FVector::ZeroVector;
+		bWaitingForPath = false;
 	}
 
 	virtual void UpdateOperation(FLatentResponse& Response) override;
@@ -94,6 +96,8 @@ public:
 
 	bool PathValidationCheck(int32 Try);
 
+	virtual void OnPathfindRequestCompleted_Implementation(const TArray<FVector>& InPath) override;
+	
 	/**
 	 * Checks 2 positions, the goal position and one position before it.
 	 * With each call the position gets put further and further away until it is the end where it gets reset
@@ -119,7 +123,8 @@ public:
 
 protected:
 	TArray<FVector> Path{};
-
+	bool bWaitingForPath = false;
+	
 	int PathIndex = 0;
 
 	float ClosenessThreshold = 50.f;

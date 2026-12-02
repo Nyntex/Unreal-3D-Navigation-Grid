@@ -188,8 +188,32 @@ void UNavGridWorldSubsystem::OnAsyncActionFinished(UAAMoveToLocationOrActor3D* A
 	AsyncMovingPawns.Remove(AsyncAction->MovingTarget);
 }
 
+void UNavGridWorldSubsystem::RunPathfinder(TScriptInterface<INavGridPathfindRequester> Instigator, const FVector& StartPos, AActor* StartActor,
+	const FVector& GoalPos, AActor* GoalActor)
+{
+	PathfindingLock.TryLock();
+	++PathfindersRunning;
+	uint32 RequestID = NextRequestID;
+	
+	RequesterMap.Add(RequestID, Instigator);
+	
+	++NextRequestID;
+	
+	AsyncTask(ENamedThreads::AnyBackgroundThreadNormalTask, [this, RequestID, StartPos, StartActor, GoalPos, GoalActor]()
+	{
+		TArray<FVector> Path;
+		ENavGridPathFindingSuccess Success;
+		FindPath(StartPos, StartActor, GoalPos, GoalActor, Success, Path);
+		
+		AsyncTask(ENamedThreads::GameThread, [this, RequestID, Path]() mutable
+		{
+			OnPathfindRequestFinished(Path, RequestID);
+		});
+	});
+}
+
 void UNavGridWorldSubsystem::FindPath(const FVector& StartPos, AActor* StartActor, const FVector& GoalPos, AActor* GoalActor, 
-	ENavGridPathFindingSuccess& ReturnValue, TArray<FVector>& Path)
+                                      ENavGridPathFindingSuccess& ReturnValue, TArray<FVector>& Path)
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE_STR(__FUNCTION__)
 	
@@ -206,6 +230,11 @@ void UNavGridWorldSubsystem::FindPath(const FVector& StartPos, AActor* StartActo
 	}
 	
 	ANavGridVolume* Volume = GetNavGridVolumeForLocations_Internal(StartPosition, GoalPosition);
+	if (!IsValid(Volume))
+	{
+		ReturnValue = ENavGridPathFindingSuccess::Failed;
+		return;
+	}
 	
 	ReturnValue = ENavGridPathFindingSuccess::Failed;
 	Path.Empty();
@@ -488,5 +517,29 @@ TArray<FVector> UNavGridWorldSubsystem::BacktrackPath(const FNavNode& StartNode,
 		Algo::Reverse(Path);
 	}
 	return Path;
+}
+
+void UNavGridWorldSubsystem::OnPathfindRequestFinished(const TArray<FVector>& Path, uint32 RequestID)
+{
+	--PathfindersRunning;
+	if (PathfindersRunning == 0)
+	{
+		PathfindingLock.Unlock();
+	}
+	
+	TScriptInterface<INavGridPathfindRequester> Requester;
+	if (!RequesterMap.RemoveAndCopyValue(RequestID, Requester))
+	{
+		return;
+	}
+	
+	if (!Requester.GetInterface())
+	{
+		return;
+	}
+	
+	//INavGridPathfindRequester::Execute_OnPathfindRequestCompleted(Requester, Path);
+	//Requester->OnPathfindRequestCompleted(Path);
+	Requester.GetInterface()->OnPathfindRequestCompleted_Implementation(Path);
 }
 

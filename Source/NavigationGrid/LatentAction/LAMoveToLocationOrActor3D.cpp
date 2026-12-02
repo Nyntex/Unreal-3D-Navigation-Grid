@@ -51,6 +51,11 @@ void ULAMoveToLocationOrActor3D::MoveToActorOrLocation3D(const UObject* WorldCon
 
 void FLatentMoveToActorOrLocation3D::UpdateOperation(FLatentResponse& Response)
 {
+	if (bWaitingForPath)
+	{
+		return;
+	}
+	
 	switch (Output)
 	{
 	case EMoveOutputPins::OnCanceled:
@@ -63,30 +68,32 @@ void FLatentMoveToActorOrLocation3D::UpdateOperation(FLatentResponse& Response)
 	default:
 	{}
 	}
-
+	
 	if(IsFirstCall)
 	{
 		GetNewPath();
-		if(Path.IsEmpty() && Output != EMoveOutputPins::OnCompleted)
-		{
-			Output = EMoveOutputPins::OnFailed;
-#if WITH_EDITOR
-			GEditor->AddOnScreenDebugMessage(INDEX_NONE, 5, FColor::Red, 
-				TEXT("Latent Move To Actor or Location Failed - No path available!"));
-#endif
-			UE_LOG(LogNavigationGrid, Error, TEXT("Latent Move To Actor or Location Failed - No path available!"));
-			return;
-		}
-
 		IsFirstCall = false;
 		Output = EMoveOutputPins::OnStarted;
 		Response.TriggerLink(ResponseLatentInfo);
+		return;
+	}
+	
+	if(Path.IsEmpty() && Output != EMoveOutputPins::OnCompleted)
+	{
+		Output = EMoveOutputPins::OnFailed;
+#if WITH_EDITOR
+		GEditor->AddOnScreenDebugMessage(INDEX_NONE, 5, FColor::Red, 
+			TEXT("Latent Move To Actor or Location Failed - No path available!"));
+#endif
+		UE_LOG(LogNavigationGrid, Error, TEXT("Latent Move To Actor or Location Failed - No path available!"));
+		UpdateOperation(Response);
 		return;
 	}
 
 	if(UKismetMathLibrary::Vector_Distance(MoveLocation, MovementTarget->GetActorLocation()) <= ClosenessThreshold) //Done moving?
 	{
 		Output = EMoveOutputPins::OnCompleted; //Will get completed during next cycle at the  start of the function
+		UpdateOperation(Response);
 		return;
 	}
 
@@ -107,7 +114,8 @@ void FLatentMoveToActorOrLocation3D::UpdateOperation(FLatentResponse& Response)
 		DrawDebugBox(MovementTarget->GetWorld(), MoveLocation, FVector(300, 300,300), FColor::Black, false, 10, 0, 25);
 #endif
 		UE_LOG(LogNavigationGrid, Warning, TEXT("Latent Move To Actor or Location Failed - Path is empty"));
-
+		
+		UpdateOperation(Response);
 		return;
 	}
 
@@ -150,20 +158,26 @@ void FLatentMoveToActorOrLocation3D::GetNewPath()
 	}
 
 	//Generate a path through Nav Grid
-	ENavGridPathFindingSuccess Success = ENavGridPathFindingSuccess::Failed;
-	Subsystem->FindPath(MovementTarget->GetActorLocation(), nullptr, MoveLocation, nullptr, Success, Path);
+	//ENavGridPathFindingSuccess Success = ENavGridPathFindingSuccess::Failed;
+	//Subsystem->FindPath(MovementTarget->GetActorLocation(), nullptr, MoveLocation, nullptr, Success, Path);
 
-#if WITH_EDITOR
-	for(int32 i = 0; i < Path.Num()-2; ++i)
-	{
-		DrawDebugLine(MovementTarget->GetWorld(), Path[i], Path[i+1], FColor::Cyan, false, 5);
-	}
-#endif
-
-	if (Path.IsEmpty())
-	{
-		Output = EMoveOutputPins::OnCompleted;
-	}
+	bWaitingForPath = true;
+	TScriptInterface<INavGridPathfindRequester> Interface;
+	Interface.SetInterface(this);
+	Interface.SetObject(Subsystem); //we need a valid uobject pointer to access the interface pointer... grrr
+	Subsystem->RunPathfinder(Interface, MovementTarget->GetActorLocation(), nullptr, MoveLocation, nullptr);
+	
+// #if WITH_EDITOR
+// 	for(int32 i = 0; i < Path.Num()-2; ++i)
+// 	{
+// 		DrawDebugLine(MovementTarget->GetWorld(), Path[i], Path[i+1], FColor::Cyan, false, 5);
+// 	}
+// #endif
+//
+// 	if (Path.IsEmpty())
+// 	{
+// 		Output = EMoveOutputPins::OnCompleted;
+// 	}
 }
 
 void FLatentMoveToActorOrLocation3D::UpdateMovement()
@@ -293,4 +307,22 @@ bool FLatentMoveToActorOrLocation3D::PathValidationCheck(int32 Try)
 	}
 	
 	return Valid ? true : PathValidationCheck(Try);
+}
+
+void FLatentMoveToActorOrLocation3D::OnPathfindRequestCompleted_Implementation(const TArray<FVector>& InPath)
+{
+	Path = InPath;
+	bWaitingForPath = false;
+	
+#if WITH_EDITOR
+	for(int32 i = 0; i < Path.Num()-2; ++i)
+	{
+		DrawDebugLine(MovementTarget->GetWorld(), Path[i], Path[i+1], FColor::Cyan, false, 5);
+	}
+#endif
+
+	if (Path.IsEmpty())
+	{
+		Output = EMoveOutputPins::OnCompleted;
+	}
 }

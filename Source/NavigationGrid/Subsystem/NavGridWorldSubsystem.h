@@ -2,7 +2,9 @@
 
 #pragma once
 
+#include "NavigationGrid/NavGridStatics.h"
 #include "NavigationGrid/AsyncAction/AAMoveToLocationOrActor3D.h"
+#include "NavigationGrid/Interfaces/NavGridPathfindRequester.h"
 #include "NavigationGrid/Volume/NavGridInfo.h"
 #include "NavigationGrid/Volume/NavNode.h"
 #include "Subsystems/WorldSubsystem.h"
@@ -40,6 +42,9 @@ public:
 	UFUNCTION()
 	void OnAsyncActionFinished(UAAMoveToLocationOrActor3D* AsyncAction);
 	
+	UFUNCTION()
+	void RunPathfinder(TScriptInterface<INavGridPathfindRequester> Instigator, const FVector& StartPos, AActor* StartActor, const FVector& GoalPos, AActor* GoalActor);
+	
 	//Input either a world position or an actor
 	//When putting in an Actor it is converted to the Actor Location
 	//Actor is getting prioritized over the position so set one of them, not both
@@ -61,7 +66,9 @@ protected:
 	void ClearInvalidVolumes();
 	
 	TArray<FVector> BacktrackPath(const FNavNode& StartNode, const FNavNode& GoalNode, const TMap<FVector, FNavNode>& CheckedNodes, const FGridInfo& GridInfo) const;
+	void OnPathfindRequestFinished(const TArray<FVector>& Path, uint32 RequestID);
 	
+protected:
 	UPROPERTY()
 	TArray<ANavGridVolume*> RegisteredVolumes;
 	
@@ -72,4 +79,9 @@ protected:
 	TMap<APawn*, int32> LatentMovingPawns{};
 	
 	TArray<IConsoleCommand*> RegisteredConsoleCommands;
+	
+	FCriticalSection PathfindingLock{};
+	int32 PathfindersRunning = 0;
+	uint32 NextRequestID = 0;
+	TMap<uint32, TScriptInterface<INavGridPathfindRequester>> RequesterMap{};
 };
