@@ -41,50 +41,39 @@ struct FNavNode
 	
 	FVector Pos() const { return FVector(X, Y, Z); }
 	FVector ParentPos() const { return FVector(ParentX, ParentY, ParentZ); }
+	
+	//Same Node when they share one position
+	bool operator==(const FNavNode& Second) const
+	{
+		if (X == Second.X && 
+			Y == Second.Y && 
+			Z == Second.Z)
+		{
+			return true;
+		}
+		return false;
+	}
+	
+	bool operator==(const FVector& First) const
+	{
+		if (First.X == X && 
+			First.Y == Y && 
+			First.Z == Z)
+		{
+			return true;
+		}
+		return false;
+	}
+	
+	//inverted < operator to see what has lower costs, one is lower when it has greater cost
+	bool operator<(const FNavNode& Second) const
+	{
+		return fCost > Second.fCost;
+	}
+	
+	//inverted > operator to see what has lower costs, one is greater when it has lower cost
+	bool operator>(const FNavNode& Second) const
+	{
+		return fCost < Second.fCost;
+	}
 };
-
-//Same Node when they share one position
-inline bool operator==(const FNavNode& First, const FNavNode& Second)
-{
-	if (First.X == Second.X && 
-		First.Y == Second.Y && 
-		First.Z == Second.Z)
-	{
-		return true;
-	}
-	return false;
-}
-
-inline bool operator==(const FVector& First, const FNavNode& Second)
-{
-	if (First.X == Second.X && 
-		First.Y == Second.Y && 
-		First.Z == Second.Z)
-	{
-		return true;
-	}
-	return false;
-}
-
-inline bool operator==(const FNavNode& First, const FVector& Second)
-{
-	if (First.X == Second.X && 
-		First.Y == Second.Y && 
-		First.Z == Second.Z)
-	{
-		return true;
-	}
-	return false;
-}
-
-//inverted < operator to see what has lower costs, one is lower when it has greater cost
-inline bool operator<(const FNavNode& First, const FNavNode& Second)
-{
-	return First.fCost > Second.fCost;
-}
-
-//inverted > operator to see what has lower costs, one is greater when it has lower cost
-inline bool operator>(const FNavNode& First, const FNavNode& Second)
-{
-	return First.fCost < Second.fCost;
-}

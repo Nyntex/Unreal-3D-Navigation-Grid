@@ -7,6 +7,7 @@
 #include "NavigationGrid/Interfaces/NavGridPathfindRequester.h"
 #include "NavigationGrid/Volume/NavGridInfo.h"
 #include "NavigationGrid/Volume/NavNode.h"
+#include "Octree/PathfindingOctree.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "NavGridWorldSubsystem.generated.h"
 
@@ -54,8 +55,8 @@ public:
 	void FindPath(const FVector& StartPos, AActor* StartActor, const FVector& GoalPos, AActor* GoalActor, ENavGridPathFindingSuccess& ReturnValue, TArray<FVector>& Path);
 
 protected:
-	//void ShowRegisteredGrids(IConsoleVariable* ConsoleVar);
-	void ShowRegisteredGrids(const TArray<FString>& Args);
+	void RegisterCommands();
+	void Cmd_ShowRegisteredGrids(const TArray<FString>& Args);
 	
 	UFUNCTION(BlueprintCallable, BlueprintPure)
 	ANavGridVolume* GetNavGridVolumeForLocations_Internal(const FVector& StartPosition, const FVector& EndPosition) const;
@@ -84,4 +85,25 @@ protected:
 	int32 PathfindersRunning = 0;
 	uint32 NextRequestID = 0;
 	TMap<uint32, TScriptInterface<INavGridPathfindRequester>> RequesterMap{};
+	
+	void ResizeOctree();
+	FBox GetOctreeBounds() const;
+	float MinSize = 50;
+	
+	UFUNCTION(BlueprintCallable)
+	void VisualizeOctree();
+	UFUNCTION(BlueprintCallable)
+	void VisualizeOctreeGraph();
+	UFUNCTION(BlueprintCallable)
+	void VisualizeBlockedOctree();
+	
+	UFUNCTION(BlueprintCallable, meta=(AutoCreateRefTerm=Position))
+	int32 AddPositionToOctree(const FVector& Position);
+	
+	UFUNCTION(BlueprintPure, BlueprintCallable)
+	FVector GetRandomPositionInOctreeBounds() const;
+	
+	int32 Counter;
+	TUniquePtr<FPathfindingOctree> Octree;
+	bool IsOctreeValid() const;
 };

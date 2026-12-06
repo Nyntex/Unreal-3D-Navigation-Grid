@@ -26,23 +26,7 @@ void UNavGridWorldSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
 	
-	// RegisteredConsoleCommands.Add(IConsoleManager::Get().RegisterConsoleCommand(
-	// TEXT("r.NavGrid.ShowGrids"),
-	// TEXT("Set the value corresponding to what kind of things you want to see:\n")
-	// TEXT("	0 = Everything, \n")
-	// TEXT("	1 = Only Blocking, \n")
-	// TEXT("	2 = Only Non-Blocking, \n"),
-	// FConsoleCommandWithWorldAndArgsDelegate::CreateUObject(this, &UHeightNavigationWorldSubsystem::ShowRegisteredGrids)
-	// ));
-	
-	IConsoleManager::Get().RegisterConsoleCommand(
-	TEXT("r.NavGrid.ShowGrids"),
-	TEXT("Set the value corresponding to what kind of things you want to see:\n")
-	TEXT("	0 = Everything, \n")
-	TEXT("	1 = Only Blocking, \n")
-	TEXT("	2 = Only Non-Blocking, \n"),
-	FConsoleCommandWithArgsDelegate::CreateUObject(this, &UNavGridWorldSubsystem::ShowRegisteredGrids)
-	);
+	RegisterCommands();
 }
 
 void UNavGridWorldSubsystem::Deinitialize()
@@ -137,6 +121,7 @@ void UNavGridWorldSubsystem::RegisterVolume(ANavGridVolume* Volume)
 	}
 	
 	Subsystem->RegisteredVolumes.Add(Volume);
+	Subsystem->ResizeOctree();
 }
 
 void UNavGridWorldSubsystem::UnregisterVolume(ANavGridVolume* Volume)
@@ -388,7 +373,7 @@ void UNavGridWorldSubsystem::FindPath(const FVector& StartPos, AActor* StartActo
 	Path = BacktrackPath(StartNode, CurrentNode, CheckedNodes, GridInfo);
 }
 
-void UNavGridWorldSubsystem::ShowRegisteredGrids(const TArray<FString>& Args)
+void UNavGridWorldSubsystem::Cmd_ShowRegisteredGrids(const TArray<FString>& Args)
 {
 	int32 ShowType = 0;
 	if (!Args.IsEmpty())
@@ -412,8 +397,20 @@ void UNavGridWorldSubsystem::ShowRegisteredGrids(const TArray<FString>& Args)
 	}
 }
 
+void UNavGridWorldSubsystem::RegisterCommands()
+{
+	IConsoleManager::Get().RegisterConsoleCommand(
+	TEXT("r.NavGrid.ShowGrids"),
+	TEXT("Set the value corresponding to what kind of things you want to see:\n")
+	TEXT("	0 = Everything, \n")
+	TEXT("	1 = Only Blocking, \n")
+	TEXT("	2 = Only Non-Blocking, \n"),
+	FConsoleCommandWithArgsDelegate::CreateUObject(this, &UNavGridWorldSubsystem::Cmd_ShowRegisteredGrids)
+	);
+}
+
 ANavGridVolume* UNavGridWorldSubsystem::GetNavGridVolumeForLocations_Internal(const FVector& StartPosition,
-                                                                                                const FVector& EndPosition) const
+                                                                              const FVector& EndPosition) const
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE_STR("UHeightNavigationWorldSubsystem::GetNavGridVolumeForLocations")
 	
@@ -541,5 +538,115 @@ void UNavGridWorldSubsystem::OnPathfindRequestFinished(const TArray<FVector>& Pa
 	//INavGridPathfindRequester::Execute_OnPathfindRequestCompleted(Requester, Path);
 	//Requester->OnPathfindRequestCompleted(Path);
 	Requester.GetInterface()->OnPathfindRequestCompleted_Implementation(Path);
+}
+
+void UNavGridWorldSubsystem::ResizeOctree()
+{
+	ClearInvalidVolumes();
+	FBox NewBounds = GetOctreeBounds();
+	if (!IsOctreeValid())
+	{
+		Octree = MakeUnique<FPathfindingOctree>(NewBounds, MinSize);
+		return;
+	}
+	
+	Octree->Resize(NewBounds, MinSize);
+}
+
+FBox UNavGridWorldSubsystem::GetOctreeBounds() const
+{
+	if (RegisteredVolumes.IsEmpty())
+	{
+		return FBox();
+	}
+	
+	FVector AveragePosition;
+	FVector MaxPosition;
+	RegisteredVolumes[0]->GetActorBounds(false, AveragePosition, MaxPosition);
+	MaxPosition = MaxPosition + AveragePosition;
+	
+	for (ANavGridVolume* Volume : RegisteredVolumes)
+	{
+		if (!IsValid(Volume))
+		{
+			continue;
+		}
+		
+		FVector VolumeLocation;
+		FVector Extents;
+		Volume->GetActorBounds(false, VolumeLocation, Extents);
+		AveragePosition += VolumeLocation;
+		if ((VolumeLocation + Extents).Length() > MaxPosition.Length())
+		{
+			MaxPosition = VolumeLocation + Extents;
+		}
+	}
+	
+	AveragePosition = (AveragePosition / RegisteredVolumes.Num());
+	float Size = (MaxPosition - AveragePosition).GetMax();
+	
+	return FBox(FVector(-Size,-Size,-Size) + AveragePosition, 
+		FVector(Size,Size,Size) + AveragePosition);
+}
+
+void UNavGridWorldSubsystem::VisualizeOctree()
+{
+	UWorld* World = GetWorld();
+	if (!IsOctreeValid() ||
+		!IsValid(World))
+	{
+		return;
+	}
+	Octree->DrawNodes(World, *Octree->Root, FColor::Orange);
+}
+
+void UNavGridWorldSubsystem::VisualizeOctreeGraph()
+{
+	UWorld* World = GetWorld();
+	if (!IsOctreeValid() ||
+		!IsValid(World))
+	{
+		return;
+	}
+	Octree->DrawGraph(World, FColor::Orange);
+}
+
+void UNavGridWorldSubsystem::VisualizeBlockedOctree()
+{
+	UWorld* World = GetWorld();
+	if (!IsOctreeValid() ||
+		!IsValid(World))
+	{
+		return;
+	}
+	Octree->DrawBlockedNodes(World, *Octree->Root, FColor::Orange);
+}
+
+
+int32 UNavGridWorldSubsystem::AddPositionToOctree(const FVector& Position)
+{
+	Octree->Insert(Counter++, Position);
+	return Counter;
+}
+
+FVector UNavGridWorldSubsystem::GetRandomPositionInOctreeBounds() const
+{
+	if (!IsOctreeValid())
+	{
+		return FVector::ZeroVector;
+	}
+	
+	const FBox& OctreeBounds = Octree->Bounds;
+	
+	float RandomX = FMath::RandRange(OctreeBounds.Min.X, OctreeBounds.Max.X);
+	float RandomY = FMath::RandRange(OctreeBounds.Min.Y, OctreeBounds.Max.Y);
+	float RandomZ = FMath::RandRange(OctreeBounds.Min.Z, OctreeBounds.Max.Z);
+	
+	return FVector(RandomX, RandomY, RandomZ);
+}
+
+bool UNavGridWorldSubsystem::IsOctreeValid() const
+{
+	return Octree.IsValid() && Octree->Root.IsValid();
 }
 
