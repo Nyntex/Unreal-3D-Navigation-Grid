@@ -373,6 +373,13 @@ void UNavGridWorldSubsystem::FindPath(const FVector& StartPos, AActor* StartActo
 	Path = BacktrackPath(StartNode, CurrentNode, CheckedNodes, GridInfo);
 }
 
+void UNavGridWorldSubsystem::FindOctreePath(const FVector& StartPos, const FVector& GoalPos, TArray<FVector>& Path)
+{
+	Path.Empty();
+	Path = Octree->FindPath(StartPos, GoalPos);
+	DrawVectorArray(this, Path);
+}
+
 void UNavGridWorldSubsystem::Cmd_ShowRegisteredGrids(const TArray<FString>& Args)
 {
 	int32 ShowType = 0;
@@ -535,9 +542,28 @@ void UNavGridWorldSubsystem::OnPathfindRequestFinished(const TArray<FVector>& Pa
 		return;
 	}
 	
-	//INavGridPathfindRequester::Execute_OnPathfindRequestCompleted(Requester, Path);
-	//Requester->OnPathfindRequestCompleted(Path);
 	Requester.GetInterface()->OnPathfindRequestCompleted_Implementation(Path);
+}
+
+void UNavGridWorldSubsystem::DrawVectorArray(const UObject* WorldContext, const TArray<FVector>& Positions)
+{
+	TRACE_CPUPROFILER_EVENT_SCOPE_STR("NavGridStatics::DrawVectorArray")
+		
+	if (!IsValid(WorldContext))
+	{
+		return;
+	}
+		
+	UWorld* World = WorldContext->GetWorld();
+	int32 j = 0;
+	for (int32 i = 0; i < Positions.Num()-1; ++i)
+	{
+		++j;
+			
+		DrawDebugSphere(World, Positions[i], 25.f, 4, FColor::Red, true);
+		DrawDebugLine(World, Positions[i], Positions[j], FColor::Emerald, true, -1, 0, 10.f);
+		DrawDebugSphere(World, Positions[j], 25.f, 4, FColor::Red, true);
+	}
 }
 
 void UNavGridWorldSubsystem::ResizeOctree()

@@ -8,7 +8,6 @@ void FOctreeGraph::AddNode(FOctreeNode& InNode)
 {
 	if (!Nodes.Contains(InNode.ID))
 	{
-		OctreeNodesByID.Add(InNode.ID, &InNode);
 		Nodes.Add(InNode.ID, MakeShared<FOctreeGraphNode>(InNode));
 	}
 }

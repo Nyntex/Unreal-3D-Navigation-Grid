@@ -5,6 +5,12 @@
 
 #include "OctreeGraphNode.h"
 
+bool FOctreeGraphEdge::IsValid() const
+{
+	return NodeA.IsValid() && NodeB.IsValid() &&
+		NodeA->IsValid() && NodeB->IsValid();
+}
+
 bool FOctreeGraphEdge::operator==(const FOctreeGraphEdge& Other) const
 {
 	if (!NodeA.IsValid() || !NodeB.IsValid() || 

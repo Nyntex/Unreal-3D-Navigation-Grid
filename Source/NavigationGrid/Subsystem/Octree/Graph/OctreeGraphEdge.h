@@ -9,7 +9,9 @@ struct FOctreeGraphEdge
 	TSharedPtr<FOctreeGraphNode> NodeA;
 	TSharedPtr<FOctreeGraphNode> NodeB;
 	
-	explicit FOctreeGraphEdge(TSharedPtr<FOctreeGraphNode>& InA, TSharedPtr<FOctreeGraphNode>& InB)
+	bool IsValid() const;
+	
+	explicit FOctreeGraphEdge(const TSharedPtr<FOctreeGraphNode>& InA, const TSharedPtr<FOctreeGraphNode>& InB)
 		: NodeA(InA), NodeB(InB) {};
 	
 	bool operator==(const FOctreeGraphEdge& Other) const;

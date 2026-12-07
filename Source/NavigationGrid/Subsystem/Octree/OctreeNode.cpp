@@ -30,11 +30,33 @@ void FOctreeNode::Insert(int32 InsertID, const FVector& Position, const FBox& No
 	}
 }
 
+void FOctreeNode::Insert(const FOctreeEntry& Entry)
+{
+	if (HasChildren())
+	{
+		const int32 Index = GetChildIndex(Entry.Position, Bounds);
+		Children[Index]->Insert(Entry.EntryID, Entry.Position, GetChildBounds(Index, Bounds), MinEdgeSize);
+		
+		TryCollapse();
+		return;
+	}
+
+	FOctreeEntry EntryToAdd = Entry;
+	EntryToAdd.OwningNodesIDs.Add(ID);
+	Entries.Add(EntryToAdd);
+	
+	if (Bounds.GetExtent().X > MinEdgeSize &&
+		!FMath::IsNearlyEqual(Bounds.GetExtent().X, MinEdgeSize, MinEdgeSize * 0.001f))
+	{
+		Subdivide(Bounds, MinEdgeSize);
+	}
+}
+
 bool FOctreeNode::Remove(int32 RemoveID)
 {
 	for (int32 i = Entries.Num() - 1; i >= 0; --i)
 	{
-		if (Entries[i].ID == RemoveID)
+		if (Entries[i].EntryID == RemoveID)
 		{
 			Entries.RemoveAtSwap(i);
 			return true;
@@ -67,7 +89,7 @@ void FOctreeNode::QueryRadius(const FVector& Center, float RadiusSq, const FBox&
 	{
 		if (FVector::DistSquared(Entry.Position, Center) <= RadiusSq)
 		{
-			OutIDs.Add(Entry.ID);
+			OutIDs.Add(Entry.EntryID);
 		}
 	}
 
@@ -95,7 +117,7 @@ bool FOctreeNode::FindID(int32 FindID, TTuple<TSharedPtr<FOctreeNode>, FOctreeEn
 	
 	for (const FOctreeEntry& Entry : Entries)
 	{
-		if (Entry.ID == FindID)
+		if (Entry.EntryID == FindID)
 		{
 			//OutEntry.Key = MakeShared<FOctreeNode>(this);
 			OutEntry.Value = Entry;
@@ -184,23 +206,22 @@ FOctreeNode* FOctreeNode::GetNodeFromLocation(const FVector& Position)
 
 void FOctreeNode::Subdivide(const FBox& NodeBounds, float BoxMinLength)
 {
+	static const FVector SmallVector = FVector(2,2,2);
 	for (int32 i = 0; i < 8; ++i)
 	{
-		Children[i] = MakeShared<FOctreeNode>();
 		FBox ChildBounds = GetChildBounds(i, NodeBounds);
-		Children[i]->Bounds = ChildBounds;
+		FBox ChildCollisionBounds = ChildBounds;
+		ChildCollisionBounds.Min -= SmallVector; 
+		ChildCollisionBounds.Max += SmallVector; 
 		
-		static FVector SmallVector = FVector(2,2,2);
-		ChildBounds.Min -= SmallVector; 
-		ChildBounds.Max += SmallVector; 
-		Children[i]->CollisionBounds = ChildBounds;
+		Children[i] = MakeShared<FOctreeNode>(Bounds, ChildCollisionBounds, BoxMinLength);
 	}
 
 	TArray<FOctreeEntry> OldEntries = MoveTemp(Entries);
 	for (const FOctreeEntry& Entry : OldEntries)
 	{
 		const int32 Index = GetChildIndex(Entry.Position, NodeBounds);
-		Children[Index]->Insert(Entry.ID, Entry.Position, GetChildBounds(Index, NodeBounds), BoxMinLength);
+		Children[Index]->Insert(Entry.EntryID, Entry.Position, GetChildBounds(Index, NodeBounds), BoxMinLength);
 	}
 }
 

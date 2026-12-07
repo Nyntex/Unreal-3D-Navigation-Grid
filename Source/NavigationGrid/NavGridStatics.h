@@ -14,7 +14,7 @@ namespace NavGridStatics
 	
 	static FVector GetWorldPositionFromNode(const FNavNode& Node, const FGridInfo& GridInfo)
 	{
-		TRACE_CPUPROFILER_EVENT_SCOPE_STR("HeightNavStatics::GetWorldPositionFromNode")
+		TRACE_CPUPROFILER_EVENT_SCOPE_STR("NavGridStatics::GetWorldPositionFromNode")
     
 		FVector x = GridInfo.GridTransform.TransformVectorNoScale(FVector::ForwardVector) * GridInfo.DistanceBetweenNodes * Node.X;
 		FVector y = GridInfo.GridTransform.TransformVectorNoScale(FVector::RightVector) * GridInfo.DistanceBetweenNodes * Node.Y;

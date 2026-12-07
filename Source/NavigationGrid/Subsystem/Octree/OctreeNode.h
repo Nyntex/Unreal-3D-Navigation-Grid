@@ -12,6 +12,7 @@ struct FOctreeNode
 	TSharedPtr<FOctreeNode> Children[8];
 	FBox Bounds;
 	FBox CollisionBounds;
+	float MinEdgeSize = 0;
 	
 	static uint32 NextID;
 	uint32 ID;
@@ -21,8 +22,14 @@ struct FOctreeNode
 		ID = NextID++;
 	}
 	
+	FOctreeNode(const FBox& Bounds, const FBox& CollisionBounds, float MinEdgeSize = 100.f)
+	{
+		ID = NextID++;
+	}
+	
 	bool HasChildren() const;
 	void Insert(int32 InsertID, const FVector& Position, const FBox& NodeBounds, float BoxMinLength);
+	void Insert(const FOctreeEntry& Entry);
 	bool Remove(int32 RemoveID);
 	void QueryRadius(const FVector& Center, float RadiusSq, const FBox& NodeBounds, TArray<int32>& OutIDs) const;
 	bool FindID(int32 FindID, TTuple<TSharedPtr<FOctreeNode>, FOctreeEntry>& OutEntry);

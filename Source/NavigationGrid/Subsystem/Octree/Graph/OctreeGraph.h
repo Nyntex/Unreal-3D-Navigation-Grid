@@ -7,7 +7,6 @@
 
 struct FOctreeGraph
 {
-	TMap<uint32, FOctreeNode*> OctreeNodesByID;
 	TMap<uint32, TSharedPtr<FOctreeGraphNode>> Nodes;
 	TSet<TSharedPtr<FOctreeGraphEdge>> Edges;
 	

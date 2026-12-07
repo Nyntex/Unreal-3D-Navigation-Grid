@@ -54,6 +54,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Height Navigation Volume", meta=(ExpandEnumAsExecs="ReturnValue"))
 	void FindPath(const FVector& StartPos, AActor* StartActor, const FVector& GoalPos, AActor* GoalActor, ENavGridPathFindingSuccess& ReturnValue, TArray<FVector>& Path);
 
+	UFUNCTION(BlueprintCallable, Category = "Height Navigation Volume")
+	void FindOctreePath(const FVector& StartPos, const FVector& GoalPos, TArray<FVector>& Path);
+	
 protected:
 	void RegisterCommands();
 	void Cmd_ShowRegisteredGrids(const TArray<FString>& Args);
@@ -69,6 +72,8 @@ protected:
 	TArray<FVector> BacktrackPath(const FNavNode& StartNode, const FNavNode& GoalNode, const TMap<FVector, FNavNode>& CheckedNodes, const FGridInfo& GridInfo) const;
 	void OnPathfindRequestFinished(const TArray<FVector>& Path, uint32 RequestID);
 	
+	UFUNCTION(BlueprintCallable)
+	static void DrawVectorArray(const UObject* WorldContext, const TArray<FVector>& Positions);
 protected:
 	UPROPERTY()
 	TArray<ANavGridVolume*> RegisteredVolumes;
@@ -88,7 +93,7 @@ protected:
 	
 	void ResizeOctree();
 	FBox GetOctreeBounds() const;
-	float MinSize = 50;
+	float MinSize = 125;
 	
 	UFUNCTION(BlueprintCallable)
 	void VisualizeOctree();

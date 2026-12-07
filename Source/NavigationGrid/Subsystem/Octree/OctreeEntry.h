@@ -4,6 +4,9 @@
 
 struct FOctreeEntry
 {
-	int32 ID;
+	int32 EntryID;
 	FVector Position;
+	TObjectPtr<AActor> Actor = nullptr;
+	
+	TArray<uint32> OwningNodesIDs;
 };
