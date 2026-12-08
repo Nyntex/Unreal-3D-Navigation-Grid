@@ -10,46 +10,56 @@ bool FOctreeNode::HasChildren() const
 	return Children[0].IsValid();
 }
 
-void FOctreeNode::Insert(int32 InsertID, const FVector& Position, const FBox& NodeBounds, float BoxMinLength)
+void FOctreeNode::Insert(int32 InsertID, const FVector& Position)
 {
-	if (HasChildren())
-	{
-		const int32 Index = GetChildIndex(Position, NodeBounds);
-		Children[Index]->Insert(InsertID, Position, GetChildBounds(Index, NodeBounds), BoxMinLength);
-		
-		TryCollapse();
-		return;
-	}
-
-	Entries.Add({InsertID, Position});
-	
-	if (NodeBounds.GetExtent().X > BoxMinLength &&
-		!FMath::IsNearlyEqual(NodeBounds.GetExtent().X, BoxMinLength, BoxMinLength * 0.001f))
-	{
-		Subdivide(NodeBounds, BoxMinLength);
-	}
+	Insert(FOctreeEntry(InsertID, Position));
 }
 
 void FOctreeNode::Insert(const FOctreeEntry& Entry)
 {
+	if (!DoesEntryIntersectBounds(Entry, Bounds))
+	{
+		return;
+	}
+	
 	if (HasChildren())
 	{
-		const int32 Index = GetChildIndex(Entry.Position, Bounds);
-		Children[Index]->Insert(Entry.EntryID, Entry.Position, GetChildBounds(Index, Bounds), MinEdgeSize);
-		
+		if (Entry.UsesBounds())
+		{
+			for (int32 i = 0; i < 8; ++i)
+			{
+				Children[i]->Insert(Entry);
+			}
+		}
+		else
+		{
+			const int32 Index = GetChildIndex(Entry.Position, Bounds);
+			Children[Index]->Insert(Entry);
+		}
 		TryCollapse();
 		return;
 	}
 
-	FOctreeEntry EntryToAdd = Entry;
-	EntryToAdd.OwningNodesIDs.Add(ID);
-	Entries.Add(EntryToAdd);
-	
-	if (Bounds.GetExtent().X > MinEdgeSize &&
-		!FMath::IsNearlyEqual(Bounds.GetExtent().X, MinEdgeSize, MinEdgeSize * 0.001f))
+	if (!HasChildren())
 	{
-		Subdivide(Bounds, MinEdgeSize);
+		if (!IsBoundsSmallestPossible())
+		{
+			Subdivide();
+			Insert(Entry);
+		}
+		else
+		{
+			Entries.Add(Entry);
+		}
 	}
+	else
+	{
+		for (int32 i = 0; i < 8; ++i)
+		{
+			Children[i]->Insert(Entry);
+		}
+	}
+	TryCollapse();
 }
 
 bool FOctreeNode::Remove(int32 RemoveID)
@@ -204,24 +214,36 @@ FOctreeNode* FOctreeNode::GetNodeFromLocation(const FVector& Position)
 	return nullptr;
 }
 
-void FOctreeNode::Subdivide(const FBox& NodeBounds, float BoxMinLength)
+void FOctreeNode::Subdivide()
 {
 	static const FVector SmallVector = FVector(2,2,2);
+	
 	for (int32 i = 0; i < 8; ++i)
 	{
-		FBox ChildBounds = GetChildBounds(i, NodeBounds);
+		FBox ChildBounds = GetChildBounds(i, Bounds);
 		FBox ChildCollisionBounds = ChildBounds;
 		ChildCollisionBounds.Min -= SmallVector; 
 		ChildCollisionBounds.Max += SmallVector; 
-		
-		Children[i] = MakeShared<FOctreeNode>(Bounds, ChildCollisionBounds, BoxMinLength);
+	
+		Children[i] = MakeShared<FOctreeNode>(ChildBounds, ChildCollisionBounds, MinEdgeSize);
 	}
-
+	
+	
 	TArray<FOctreeEntry> OldEntries = MoveTemp(Entries);
 	for (const FOctreeEntry& Entry : OldEntries)
 	{
-		const int32 Index = GetChildIndex(Entry.Position, NodeBounds);
-		Children[Index]->Insert(Entry.EntryID, Entry.Position, GetChildBounds(Index, NodeBounds), BoxMinLength);
+		if (Entry.UsesBounds())
+		{
+			for (int32 i = 0; i < 8; ++i)
+			{
+				Children[i]->Insert(Entry);
+			}
+		}
+		else
+		{
+			const int32 Index = GetChildIndex(Entry.Position, Bounds);
+			Children[Index]->Insert(Entry);
+		}
 	}
 }
 
@@ -231,7 +253,7 @@ void FOctreeNode::TryCollapse()
 	{
 		return;
 	}
-
+	
 	int32 ChildrenWithEntries = GetAmountOfChildrenWithEntries();
 	if (ChildrenWithEntries != 8 &&
 		ChildrenWithEntries != 0)
@@ -248,7 +270,7 @@ void FOctreeNode::TryCollapse()
 		}
 		TotalEntries += Children[i]->Entries.Num();
 	}
-
+	
 	Entries.Reserve(Entries.Num() + TotalEntries);
 	for (int32 i = 0; i < 8; ++i)
 	{
@@ -298,6 +320,12 @@ bool FOctreeNode::IsPositionInBounds(const FVector& Position) const
 			Bounds.Min.Z <= Position.Z && Position.Z <= Bounds.Max.Z;
 }
 
+bool FOctreeNode::IsBoundsSmallestPossible() const
+{
+	return Bounds.GetExtent().X > MinEdgeSize &&
+		Bounds.GetExtent().X / 2.f < MinEdgeSize;
+}
+
 int32 FOctreeNode::GetChildIndex(const FVector& Position, const FBox& NodeBounds)
 {
 	const FVector Center = NodeBounds.GetCenter();
@@ -305,6 +333,30 @@ int32 FOctreeNode::GetChildIndex(const FVector& Position, const FBox& NodeBounds
 	const bool bFront = Position.Y >= Center.Y;
 	const bool bTop = Position.Z >= Center.Z;
 	return (bRight ? 1 : 0) + (bFront ? 2 : 0) + (bTop ? 4 : 0);
+}
+
+bool FOctreeNode::DoesEntryIntersectBounds(const FOctreeEntry& Entry, const FBox& NodeBounds)
+{
+	if (Entry.UsesBounds())
+	{
+		if (IsValid(Entry.Actor))
+		{
+			FVector Position;
+			FVector Extent;
+			Entry.Actor->GetActorBounds(true, Position, Extent);
+			FBox Bounds = FBox(Position-Extent, Position+Extent);
+			return NodeBounds.Intersect(Bounds);
+		}
+		
+		return NodeBounds.Intersect(Entry.Bounds);
+	}
+	
+	return NodeBounds.Min.X < Entry.Position.X && 
+		NodeBounds.Max.X > Entry.Position.X &&
+		NodeBounds.Min.Y < Entry.Position.Y &&
+		NodeBounds.Max.Y > Entry.Position.Y &&
+		NodeBounds.Min.Z < Entry.Position.Z &&
+		NodeBounds.Max.Z > Entry.Position.Z;
 }
 
 FBox FOctreeNode::GetChildBounds(int32 Quadrant, const FBox& NodeBounds)

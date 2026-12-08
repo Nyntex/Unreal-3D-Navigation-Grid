@@ -9,9 +9,9 @@
 
 FPathfindingOctree::FPathfindingOctree(const FBox& InBounds, float InBoxMinSize)
 {
-	FVector Extent = Bounds.GetExtent();
-	Extent = FVector::OneVector * (FMath::Max3(Extent.X, Extent.Y, Extent.Z) * 0.5f);
-	Bounds = FBox(InBounds.GetCenter() - Extent, InBounds.GetCenter() - Extent);
+	FVector Extent = InBounds.GetExtent();
+	Extent = FVector::OneVector * (FMath::Max3(Extent.X, Extent.Y, Extent.Z));
+	Bounds = FBox(InBounds.GetCenter() - Extent, InBounds.GetCenter() + Extent);
 	
 	int32 NodeCount = static_cast<int32>(Extent.X / InBoxMinSize);
 	++NodeCount;
@@ -22,13 +22,14 @@ FPathfindingOctree::FPathfindingOctree(const FBox& InBounds, float InBoxMinSize)
 
 void FPathfindingOctree::Insert(const int32 ID, const FVector& Position)
 {
-	TRACE_CPUPROFILER_EVENT_SCOPE_STR("FPathfindingOctree::Insert");
-	Root->Insert(ID, Position, Bounds, BoxMinSize);
+	TRACE_CPUPROFILER_EVENT_SCOPE_STR("FPathfindingOctree::Insert - Id and Position");
+	Root->Insert(ID, Position);
 	UpdateEmptyNodesAndEdges(*Root, true);
 }
 
 void FPathfindingOctree::Insert(const FOctreeEntry& Entry)
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE_STR("FPathfindingOctree::Insert - Entry");
 	Root->Insert(Entry);
 	UpdateEmptyNodesAndEdges(*Root, true);
 }
@@ -76,8 +77,7 @@ void FPathfindingOctree::Clear()
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE_STR("FPathfindingOctree::Clear");
 	Root.Reset();
-	Root = MakeShared<FOctreeNode>();
-	Root->Bounds = Bounds;
+	Root = MakeShared<FOctreeNode>(Bounds, Bounds, BoxMinSize);
 	
 	UpdateEmptyNodesAndEdges(*Root, true);
 }
@@ -88,14 +88,19 @@ void FPathfindingOctree::Resize(const FBox& NewBounds, float NewBoxMinSize)
 	TArray<FOctreeEntry> AllEntries = GetAllEntries();
 	
 	Root.Reset();
-	Root = MakeShared<FOctreeNode>();
-	Root->Bounds = NewBounds;
-	Bounds = NewBounds;
-	BoxMinSize = NewBoxMinSize;
+	
+	FVector Extent = Bounds.GetExtent();
+	Extent = FVector::OneVector * (FMath::Max3(Extent.X, Extent.Y, Extent.Z));
+	Bounds = FBox(NewBounds.GetCenter() - Extent, NewBounds.GetCenter() + Extent);
+	
+	int32 NodeCount = static_cast<int32>(Extent.X / NewBoxMinSize);
+	++NodeCount;
+	BoxMinSize = Extent.X / NodeCount;
+	Root = MakeShared<FOctreeNode>(Bounds, Bounds, BoxMinSize);
 	
 	for (const FOctreeEntry& Entry : AllEntries)
 	{
-		Root->Insert(Entry.EntryID, Entry.Position, Bounds, BoxMinSize);
+		Root->Insert(Entry.EntryID, Entry.Position);
 	}
 	
 	UpdateEmptyNodesAndEdges(*Root, true);

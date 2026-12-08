@@ -102,8 +102,11 @@ protected:
 	UFUNCTION(BlueprintCallable)
 	void VisualizeBlockedOctree();
 	
-	UFUNCTION(BlueprintCallable, meta=(AutoCreateRefTerm=Position))
+	UFUNCTION(BlueprintCallable, meta=(AutoCreateRefTerm="Position"))
 	int32 AddPositionToOctree(const FVector& Position);
+	
+	UFUNCTION(BlueprintCallable, meta=(AutoCreateRefTerm="Position,Extent"))
+	int32 AddEntryToOctree(const FVector& Position, const FVector& Extent);
 	
 	UFUNCTION(BlueprintPure, BlueprintCallable)
 	FVector GetRandomPositionInOctreeBounds() const;

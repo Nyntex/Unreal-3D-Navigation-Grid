@@ -17,18 +17,14 @@ struct FOctreeNode
 	static uint32 NextID;
 	uint32 ID;
 
-	FOctreeNode()
-	{
-		ID = NextID++;
-	}
-	
-	FOctreeNode(const FBox& Bounds, const FBox& CollisionBounds, float MinEdgeSize = 100.f)
+	explicit FOctreeNode(const FBox& Bounds, const FBox& CollisionBounds, float MinEdgeSize = 100.f)
+		: Bounds(Bounds), CollisionBounds(CollisionBounds), MinEdgeSize(MinEdgeSize)
 	{
 		ID = NextID++;
 	}
 	
 	bool HasChildren() const;
-	void Insert(int32 InsertID, const FVector& Position, const FBox& NodeBounds, float BoxMinLength);
+	void Insert(int32 InsertID, const FVector& Position);
 	void Insert(const FOctreeEntry& Entry);
 	bool Remove(int32 RemoveID);
 	void QueryRadius(const FVector& Center, float RadiusSq, const FBox& NodeBounds, TArray<int32>& OutIDs) const;
@@ -40,12 +36,14 @@ struct FOctreeNode
 	FOctreeNode* GetNodeFromLocation(const FVector& Position);
 
 protected:
-	void Subdivide(const FBox& NodeBounds, float BoxMinLength);
+	void Subdivide();
 	void TryCollapse();
 	int32 GetAmountOfChildrenWithEntries() const;
 	bool AllChildrenHaveEntries() const;
 	bool IsPositionInBounds(const FVector& Position) const;
+	bool IsBoundsSmallestPossible() const;
 	static int32 GetChildIndex(const FVector& Position, const FBox& NodeBounds);
+	static bool DoesEntryIntersectBounds(const FOctreeEntry& Entry, const FBox& NodeBounds);
 	static FBox GetChildBounds(int32 Quadrant, const FBox& NodeBounds);
 	static bool BoundsIntersectsSphere(const FBox& Box, const FVector& Center, float RadiusSq);
 };

@@ -560,9 +560,9 @@ void UNavGridWorldSubsystem::DrawVectorArray(const UObject* WorldContext, const 
 	{
 		++j;
 			
-		DrawDebugSphere(World, Positions[i], 25.f, 4, FColor::Red, true);
-		DrawDebugLine(World, Positions[i], Positions[j], FColor::Emerald, true, -1, 0, 10.f);
-		DrawDebugSphere(World, Positions[j], 25.f, 4, FColor::Red, true);
+		DrawDebugSphere(World, Positions[i], 100.f, 4, FColor::Red, true);
+		DrawDebugLine(World, Positions[i], Positions[j], FColor::Emerald, true, -1, 0, 50.f);
+		DrawDebugSphere(World, Positions[j], 100.f, 4, FColor::Red, true);
 	}
 }
 
@@ -586,10 +586,11 @@ FBox UNavGridWorldSubsystem::GetOctreeBounds() const
 		return FBox();
 	}
 	
-	FVector AveragePosition;
-	FVector MaxPosition;
-	RegisteredVolumes[0]->GetActorBounds(false, AveragePosition, MaxPosition);
-	MaxPosition = MaxPosition + AveragePosition;
+	FVector AveragePosition = FVector::ZeroVector;
+	FVector Extents;
+	
+	float MaxPosition = 0.f;
+	float MinPosition = 0.f;
 	
 	for (ANavGridVolume* Volume : RegisteredVolumes)
 	{
@@ -599,20 +600,27 @@ FBox UNavGridWorldSubsystem::GetOctreeBounds() const
 		}
 		
 		FVector VolumeLocation;
-		FVector Extents;
+		FBoxSphereBounds Bounds = Volume->GetBounds();
 		Volume->GetActorBounds(false, VolumeLocation, Extents);
+		const float ThisVolumeMax = (Bounds.Origin + Bounds.BoxExtent).GetMax();
+		const float ThisVolumeMin = (Bounds.Origin - Bounds.BoxExtent).GetMin();
 		AveragePosition += VolumeLocation;
-		if ((VolumeLocation + Extents).Length() > MaxPosition.Length())
+		if (ThisVolumeMax > MaxPosition)
 		{
-			MaxPosition = VolumeLocation + Extents;
+			MaxPosition = ThisVolumeMax;
+		}
+		if (ThisVolumeMin < MinPosition)
+		{
+			MinPosition = ThisVolumeMin;
 		}
 	}
 	
 	AveragePosition = (AveragePosition / RegisteredVolumes.Num());
-	float Size = (MaxPosition - AveragePosition).GetMax();
 	
-	return FBox(FVector(-Size,-Size,-Size) + AveragePosition, 
-		FVector(Size,Size,Size) + AveragePosition);
+	FVector MaxExtent = FVector(FMath::Max(abs(MinPosition), abs(MaxPosition)));
+	
+	return FBox(AveragePosition - MaxExtent, 
+		AveragePosition + MaxExtent);
 }
 
 void UNavGridWorldSubsystem::VisualizeOctree()
@@ -652,6 +660,12 @@ void UNavGridWorldSubsystem::VisualizeBlockedOctree()
 int32 UNavGridWorldSubsystem::AddPositionToOctree(const FVector& Position)
 {
 	Octree->Insert(Counter++, Position);
+	return Counter;
+}
+
+int32 UNavGridWorldSubsystem::AddEntryToOctree(const FVector& Position, const FVector& Extent)
+{
+	Octree->Insert(FOctreeEntry(Counter++, Position, FBox(Position-Extent, Position+Extent)));
 	return Counter;
 }
 
