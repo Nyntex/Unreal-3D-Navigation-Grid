@@ -11,6 +11,7 @@
 #include "NavigationGrid/LatentAction/LAMoveToLocationOrActor3D.h"
 #include "NavigationGrid/Settings/NavGridDeveloperSettings.h"
 #include "NavigationGrid/Volume/NavGridVolume.h"
+#include "Octree/OctreeEntry.h"
 
 UNavGridWorldSubsystem* UNavGridWorldSubsystem::Get(const UObject* WorldContextObject)
 {
@@ -375,6 +376,12 @@ void UNavGridWorldSubsystem::FindPath(const FVector& StartPos, AActor* StartActo
 
 void UNavGridWorldSubsystem::FindOctreePath(const FVector& StartPos, const FVector& GoalPos, TArray<FVector>& Path)
 {
+	if (!Octree.IsValid() ||
+		!Octree->IsOctreeValid())
+	{
+		return;
+	}
+	
 	Path.Empty();
 	Path = Octree->FindPath(StartPos, GoalPos);
 	DrawVectorArray(this, Path);
@@ -549,21 +556,25 @@ void UNavGridWorldSubsystem::DrawVectorArray(const UObject* WorldContext, const 
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE_STR("NavGridStatics::DrawVectorArray")
 		
-	if (!IsValid(WorldContext))
+	if (!IsValid(WorldContext) ||
+		Positions.IsEmpty())
 	{
 		return;
 	}
-		
+	
 	UWorld* World = WorldContext->GetWorld();
 	int32 j = 0;
 	for (int32 i = 0; i < Positions.Num()-1; ++i)
 	{
 		++j;
 			
-		DrawDebugSphere(World, Positions[i], 100.f, 4, FColor::Red, true);
-		DrawDebugLine(World, Positions[i], Positions[j], FColor::Emerald, true, -1, 0, 50.f);
-		DrawDebugSphere(World, Positions[j], 100.f, 4, FColor::Red, true);
+		DrawDebugSphere(World, Positions[i], 100.f, 4, FColor::Blue, true);
+		DrawDebugLine(World, Positions[i], Positions[j], FColor::Green, true, -1, 0, 50.f);
+		DrawDebugSphere(World, Positions[j], 100.f, 4, FColor::Blue, true);
 	}
+	DrawDebugSphere(World, Positions[0], 150.f, 4, FColor::Green, true);
+	DrawDebugSphere(World, Positions.Last(), 150.f, 4, FColor::Red, true);
+	
 }
 
 void UNavGridWorldSubsystem::ResizeOctree()
@@ -642,7 +653,7 @@ void UNavGridWorldSubsystem::VisualizeOctreeGraph()
 	{
 		return;
 	}
-	Octree->DrawGraph(World, FColor::Orange);
+	Octree->DrawEdges(World, *Octree->Root, FColor::Cyan);
 }
 
 void UNavGridWorldSubsystem::VisualizeBlockedOctree()
@@ -665,8 +676,44 @@ int32 UNavGridWorldSubsystem::AddPositionToOctree(const FVector& Position)
 
 int32 UNavGridWorldSubsystem::AddEntryToOctree(const FVector& Position, const FVector& Extent)
 {
-	Octree->Insert(FOctreeEntry(Counter++, Position, FBox(Position-Extent, Position+Extent)));
+	Octree->Insert(MakeShared<FOctreeEntry>(Counter++, FBox(Position-Extent, Position+Extent), Octree.Get()));
 	return Counter;
+}
+
+TArray<int32> UNavGridWorldSubsystem::AddEntriesToOctree(const TArray<FVector>& Positions, const TArray<FVector>& Extents)
+{
+	if (Positions.Num() != Extents.Num())
+	{
+		return {};
+	}
+	
+	TArray<int32> CreatedIDs;
+	CreatedIDs.Reserve(Positions.Num());
+	
+	TArray<TSharedPtr<FOctreeEntry>> Nodes;
+	Nodes.Reserve(Positions.Num());
+	
+	for (int32 i = 0; i < Positions.Num(); ++i)
+	{
+		Nodes.Add(MakeShared<FOctreeEntry>(Counter++, FBox(Positions[i]-Extents[i], Positions[i]+Extents[i]), Octree.Get()));
+	}
+	
+	Octree->BatchInsert(Nodes);
+	
+	return CreatedIDs;
+}
+
+void UNavGridWorldSubsystem::RemoveEntryFromOctree(int32 EntryID)
+{
+	RemoveEntriesFromOctree({EntryID});
+}
+
+void UNavGridWorldSubsystem::RemoveEntriesFromOctree(const TArray<int32>& EntryIDs)
+{
+	TArray<uint32> IDs;
+	IDs.Append(EntryIDs);
+	
+	Octree->BatchRemove(IDs);
 }
 
 FVector UNavGridWorldSubsystem::GetRandomPositionInOctreeBounds() const

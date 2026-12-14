@@ -3,6 +3,10 @@
 
 #include "OctreeNode.h"
 
+#include "OctreeEntry.h"
+#include "PathfindingOctree.h"
+#include "Graph/OctreeEdge.h"
+
 uint32 FOctreeNode::NextID = 0;
 
 bool FOctreeNode::HasChildren() const
@@ -10,21 +14,21 @@ bool FOctreeNode::HasChildren() const
 	return Children[0].IsValid();
 }
 
-void FOctreeNode::Insert(int32 InsertID, const FVector& Position)
+void FOctreeNode::Insert(uint32 InsertID, const FVector& Position)
 {
-	Insert(FOctreeEntry(InsertID, Position));
+	Insert(MakeShared<FOctreeEntry>(InsertID, Position, OwningOctree));
 }
 
-void FOctreeNode::Insert(const FOctreeEntry& Entry)
+void FOctreeNode::Insert(const TSharedPtr<FOctreeEntry>& Entry)
 {
-	if (!DoesEntryIntersectBounds(Entry, Bounds))
+	if (!DoesEntryIntersectBounds(*Entry, Bounds))
 	{
 		return;
 	}
 	
 	if (HasChildren())
 	{
-		if (Entry.UsesBounds())
+		if (Entry->UsesBounds())
 		{
 			for (int32 i = 0; i < 8; ++i)
 			{
@@ -33,14 +37,12 @@ void FOctreeNode::Insert(const FOctreeEntry& Entry)
 		}
 		else
 		{
-			const int32 Index = GetChildIndex(Entry.Position, Bounds);
+			const int32 Index = GetChildIndex(Entry->Position, Bounds);
 			Children[Index]->Insert(Entry);
 		}
 		TryCollapse();
-		return;
 	}
-
-	if (!HasChildren())
+	else
 	{
 		if (!IsBoundsSmallestPossible())
 		{
@@ -52,24 +54,17 @@ void FOctreeNode::Insert(const FOctreeEntry& Entry)
 			Entries.Add(Entry);
 		}
 	}
-	else
-	{
-		for (int32 i = 0; i < 8; ++i)
-		{
-			Children[i]->Insert(Entry);
-		}
-	}
-	TryCollapse();
 }
 
-bool FOctreeNode::Remove(int32 RemoveID)
+bool FOctreeNode::Remove(uint32 RemoveID)
 {
+	bool RemovedAny = false;
 	for (int32 i = Entries.Num() - 1; i >= 0; --i)
 	{
-		if (Entries[i].EntryID == RemoveID)
+		if (Entries[i]->EntryID == RemoveID)
 		{
 			Entries.RemoveAtSwap(i);
-			return true;
+			RemovedAny = true;
 		}
 	}
 
@@ -77,29 +72,26 @@ bool FOctreeNode::Remove(int32 RemoveID)
 	{
 		for (int32 i = 0; i < 8; ++i)
 		{
-			if (Children[i]->Remove(RemoveID))
-			{
-				TryCollapse();
-				return true;
-			}
+			RemovedAny |= Children[i]->Remove(RemoveID);
 		}
+		TryCollapse();
 	}
-	return false;
+	return RemovedAny;
 }
 
 void FOctreeNode::QueryRadius(const FVector& Center, float RadiusSq, const FBox& NodeBounds,
-	TArray<int32>& OutIDs) const
+	TArray<uint32>& OutIDs) const
 {
 	if (!BoundsIntersectsSphere(NodeBounds, Center, RadiusSq))
 	{
 		return;
 	}
 
-	for (const FOctreeEntry& Entry : Entries)
+	for (const TSharedPtr<FOctreeEntry>& Entry : Entries)
 	{
-		if (FVector::DistSquared(Entry.Position, Center) <= RadiusSq)
+		if (FVector::DistSquared(Entry->Position, Center) <= RadiusSq)
 		{
-			OutIDs.Add(Entry.EntryID);
+			OutIDs.Add(Entry->EntryID);
 		}
 	}
 
@@ -112,7 +104,7 @@ void FOctreeNode::QueryRadius(const FVector& Center, float RadiusSq, const FBox&
 	}
 }
 
-bool FOctreeNode::FindID(int32 FindID, TTuple<TSharedPtr<FOctreeNode>, FOctreeEntry>& OutEntry)
+bool FOctreeNode::FindID(int32 FindID, TTuple<TSharedPtr<FOctreeNode>, TSharedPtr<FOctreeEntry>>& OutEntry)
 {
 	if (HasChildren())
 	{
@@ -125,9 +117,9 @@ bool FOctreeNode::FindID(int32 FindID, TTuple<TSharedPtr<FOctreeNode>, FOctreeEn
 		}
 	}
 	
-	for (const FOctreeEntry& Entry : Entries)
+	for (const TSharedPtr<FOctreeEntry>& Entry : Entries)
 	{
-		if (Entry.EntryID == FindID)
+		if (Entry->EntryID == FindID)
 		{
 			//OutEntry.Key = MakeShared<FOctreeNode>(this);
 			OutEntry.Value = Entry;
@@ -138,14 +130,14 @@ bool FOctreeNode::FindID(int32 FindID, TTuple<TSharedPtr<FOctreeNode>, FOctreeEn
 	return false;
 }
 
-TArray<FOctreeEntry> FOctreeNode::GetAllEntries()
+TArray<TSharedPtr<FOctreeEntry>> FOctreeNode::GetAllEntries()
 {
 	if (!HasChildren())
 	{
 		return Entries;
 	}
 	
-	TArray<FOctreeEntry> GatheredEntries;
+	TArray<TSharedPtr<FOctreeEntry>> GatheredEntries;
 	for (const TSharedPtr<FOctreeNode>& Child : Children)
 	{
 		if (!Child.IsValid())
@@ -214,9 +206,15 @@ FOctreeNode* FOctreeNode::GetNodeFromLocation(const FVector& Position)
 	return nullptr;
 }
 
-void FOctreeNode::Subdivide()
+bool FOctreeNode::Subdivide()
 {
 	static const FVector SmallVector = FVector(2,2,2);
+	
+	if (IsBoundsSmallestPossible() || 
+		HasChildren())
+	{
+		return false;
+	}
 	
 	for (int32 i = 0; i < 8; ++i)
 	{
@@ -225,14 +223,15 @@ void FOctreeNode::Subdivide()
 		ChildCollisionBounds.Min -= SmallVector; 
 		ChildCollisionBounds.Max += SmallVector; 
 	
-		Children[i] = MakeShared<FOctreeNode>(ChildBounds, ChildCollisionBounds, MinEdgeSize);
+		Children[i] = MakeShared<FOctreeNode>(ChildBounds, ChildCollisionBounds, OwningOctree, MinEdgeSize);
+		OwningOctree->NodesByID.Add(Children[i]->ID, Children[i]);
+		OwningOctree->NodesThatRequireEdgeUpdate.Add(Children[i]->ID);
 	}
 	
-	
-	TArray<FOctreeEntry> OldEntries = MoveTemp(Entries);
-	for (const FOctreeEntry& Entry : OldEntries)
+	TArray<TSharedPtr<FOctreeEntry>> OldEntries = MoveTemp(Entries);
+	for (const TSharedPtr<FOctreeEntry>& Entry : OldEntries)
 	{
-		if (Entry.UsesBounds())
+		if (Entry->UsesBounds())
 		{
 			for (int32 i = 0; i < 8; ++i)
 			{
@@ -241,24 +240,34 @@ void FOctreeNode::Subdivide()
 		}
 		else
 		{
-			const int32 Index = GetChildIndex(Entry.Position, Bounds);
+			const int32 Index = GetChildIndex(Entry->Position, Bounds);
 			Children[Index]->Insert(Entry);
 		}
 	}
+	
+	if (Edges.IsEmpty())
+	{
+		OwningOctree->NodesThatRequireEdgeUpdate.Remove(ID);
+	}
+	else
+	{
+		OwningOctree->NodesThatRequireEdgeUpdate.Add(ID);
+	}
+	return true;
 }
 
-void FOctreeNode::TryCollapse()
+bool FOctreeNode::TryCollapse()
 {
 	if (!HasChildren())
 	{
-		return;
+		return false;
 	}
 	
 	int32 ChildrenWithEntries = GetAmountOfChildrenWithEntries();
 	if (ChildrenWithEntries != 8 &&
 		ChildrenWithEntries != 0)
 	{
-		return;
+		return false;
 	}
 	
 	int32 TotalEntries = Entries.Num();
@@ -266,7 +275,7 @@ void FOctreeNode::TryCollapse()
 	{
 		if (Children[i]->HasChildren())
 		{
-			return;
+			return false;
 		}
 		TotalEntries += Children[i]->Entries.Num();
 	}
@@ -275,8 +284,24 @@ void FOctreeNode::TryCollapse()
 	for (int32 i = 0; i < 8; ++i)
 	{
 		Entries.Append(Children[i]->Entries);
+		
+		for (int32 j = Children[i]->Edges.Num()-1; j >= 0; --j)
+		{
+			TSharedPtr<FOctreeEdge>& Edge = Children[i]->Edges[j];
+			if (!Edge.IsValid() || !Edge->IsValid())
+			{
+				Children[i]->Edges.RemoveAtSwap(j);
+			}
+		}
+		
+		OwningOctree->NodesByID.Remove(Children[i]->ID);
+		//no need to update a node that doesn't exist anymore
+		OwningOctree->NodesThatRequireEdgeUpdate.Remove(Children[i]->ID);
 		Children[i].Reset();
 	}
+	
+	OwningOctree->NodesThatRequireEdgeUpdate.Add(ID);
+	return true;
 }
 
 int32 FOctreeNode::GetAmountOfChildrenWithEntries() const

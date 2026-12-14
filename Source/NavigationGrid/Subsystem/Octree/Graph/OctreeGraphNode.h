@@ -5,12 +5,12 @@
 #include "NavigationGrid/Subsystem/Octree/OctreeNode.h"
 
 struct FOctreeNode;
-struct FOctreeGraphEdge;
+struct FOctreeEdge;
 
 struct FOctreeGraphNode
 {
 	//static uint32 NextID;
-	TArray<TSharedPtr<FOctreeGraphEdge>> Edges;
+	TArray<TSharedPtr<FOctreeEdge>> Edges;
 	const FOctreeNode* Origin;
 	uint32 ID = 0;
 	

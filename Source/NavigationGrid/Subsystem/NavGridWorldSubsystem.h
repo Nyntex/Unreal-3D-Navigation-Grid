@@ -105,8 +105,15 @@ protected:
 	UFUNCTION(BlueprintCallable, meta=(AutoCreateRefTerm="Position"))
 	int32 AddPositionToOctree(const FVector& Position);
 	
-	UFUNCTION(BlueprintCallable, meta=(AutoCreateRefTerm="Position,Extent"))
+	UFUNCTION(BlueprintCallable)
 	int32 AddEntryToOctree(const FVector& Position, const FVector& Extent);
+	UFUNCTION(BlueprintCallable)
+	TArray<int32> AddEntriesToOctree(const TArray<FVector>& Positions, const TArray<FVector>& Extents);
+	
+	UFUNCTION(BlueprintCallable)
+	void RemoveEntryFromOctree(int32 EntryID);
+	UFUNCTION(BlueprintCallable)
+	void RemoveEntriesFromOctree(const TArray<int32>& EntryIDs);
 	
 	UFUNCTION(BlueprintPure, BlueprintCallable)
 	FVector GetRandomPositionInOctreeBounds() const;

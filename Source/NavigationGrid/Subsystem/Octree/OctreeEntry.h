@@ -2,14 +2,26 @@
 
 #pragma once
 
+struct FPathfindingOctree;
+
 struct FOctreeEntry
 {
-	int32 EntryID;
+	uint32 EntryID;
 	FVector Position;
+	FPathfindingOctree* OwningOctree;
+	
 	FBox Bounds {};
 	TObjectPtr<AActor> Actor = nullptr;
 	
 	TArray<uint32> OwningNodesIDs;
+	
+	FOctreeEntry(const uint32 InID, const FVector& InPosition, FPathfindingOctree* InOwningOctree)
+		: EntryID(InID), Position(InPosition), OwningOctree(InOwningOctree)
+	{};
+	
+	FOctreeEntry(const uint32 InID, const FBox& InBounds, FPathfindingOctree* InOwningOctree)
+		: EntryID(InID), Position(InBounds.GetCenter()), OwningOctree(InOwningOctree), Bounds(InBounds)
+	{};
 	
 	~FOctreeEntry()
 	{

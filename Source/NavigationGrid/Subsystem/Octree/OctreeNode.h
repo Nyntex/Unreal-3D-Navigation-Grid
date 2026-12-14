@@ -2,42 +2,72 @@
 
 #pragma once
 
-#include "OctreeEntry.h"
+#include "NavigationGrid/NavigationGrid.h"
+
+struct FPathfindingOctree;
+struct FOctreeEdge;
+struct FOctreeEntry;
 
 struct FOctreeNode
 {
 	//this is either empty or filled with at least 8 entries to 
 	//resemble a filled node
-	TArray<FOctreeEntry> Entries;
+	TArray<TSharedPtr<FOctreeEntry>> Entries;
 	TSharedPtr<FOctreeNode> Children[8];
 	FBox Bounds;
 	FBox CollisionBounds;
 	float MinEdgeSize = 0;
 	
+	FPathfindingOctree* OwningOctree = nullptr;
+	
 	static uint32 NextID;
 	uint32 ID;
+	
+	TArray<TSharedPtr<FOctreeEdge>> Edges;
+	float gCost = 0.f;
+	float hCost = FLT_MAX;
+	float fCost = FLT_MAX;
+	uint32 ParentID = 0;
+	//const FOctreeNode* ParentNode = nullptr;
 
-	explicit FOctreeNode(const FBox& Bounds, const FBox& CollisionBounds, float MinEdgeSize = 100.f)
-		: Bounds(Bounds), CollisionBounds(CollisionBounds), MinEdgeSize(MinEdgeSize)
+	explicit FOctreeNode(const FBox& Bounds, const FBox& CollisionBounds, FPathfindingOctree* InOctree, float MinEdgeSize = 100.f)
+		: Bounds(Bounds), CollisionBounds(CollisionBounds), MinEdgeSize(MinEdgeSize), OwningOctree(InOctree)
 	{
+		if (!OwningOctree)
+		{
+			UE_LOG(LogPathfindOctree, Error, TEXT("[%s] - Input Octree is NULL"), TEXT(__FUNCTION__));
+		}
+		
 		ID = NextID++;
 	}
 	
 	bool HasChildren() const;
-	void Insert(int32 InsertID, const FVector& Position);
-	void Insert(const FOctreeEntry& Entry);
-	bool Remove(int32 RemoveID);
-	void QueryRadius(const FVector& Center, float RadiusSq, const FBox& NodeBounds, TArray<int32>& OutIDs) const;
-	bool FindID(int32 FindID, TTuple<TSharedPtr<FOctreeNode>, FOctreeEntry>& OutEntry);
-	TArray<FOctreeEntry> GetAllEntries();
+	void Insert(uint32 InsertID, const FVector& Position);
+	void Insert(const TSharedPtr<FOctreeEntry>& Entry);
+	bool Remove(uint32 RemoveID);
+	void QueryRadius(const FVector& Center, float RadiusSq, const FBox& NodeBounds, TArray<uint32>& OutIDs) const;
+	bool FindID(int32 FindID, TTuple<TSharedPtr<FOctreeNode>, TSharedPtr<FOctreeEntry>>& OutEntry);
+	TArray<TSharedPtr<FOctreeEntry>> GetAllEntries();
 	TArray<TSharedPtr<FOctreeNode>> GetEmptyNodes();
 
 	bool operator==(const FOctreeNode& Other) const;
 	FOctreeNode* GetNodeFromLocation(const FVector& Position);
-
+	
+	//"Is better" operator
+	bool operator>(const FOctreeNode& Other) const
+	{
+		return fCost < Other.fCost;
+	}
+	
+	//"is worse" operator
+	bool operator<(const FOctreeNode& Other) const
+	{
+		return fCost > Other.fCost;
+	}
+	
 protected:
-	void Subdivide();
-	void TryCollapse();
+	bool Subdivide();
+	bool TryCollapse();
 	int32 GetAmountOfChildrenWithEntries() const;
 	bool AllChildrenHaveEntries() const;
 	bool IsPositionInBounds(const FVector& Position) const;

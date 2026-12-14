@@ -1,9 +1,12 @@
 ﻿// Fill out your copyright notice in the Description page of Project Settings.
 
 #pragma once
-#include "OctreeEntry.h"
-#include "OctreeNode.h"
 #include "Graph/OctreeGraph.h"
+#include "NavigationGrid/Subsystem/NavGridWorldSubsystem.h"
+
+struct FOctreeNode;
+struct FOctreeEntry;
+struct FOctreeEdge;
 
 /** 
  * a special type of octree that, instead of branching 
@@ -26,39 +29,60 @@ struct FPathfindingOctree
 	//Box size will be normalized based on input minsize and bounds
 	explicit FPathfindingOctree(const FBox& InBounds, float InBoxMinSize);
 	
-	void Insert(int32 ID, const FVector& Position);
-	void Insert(const FOctreeEntry& Entry);
-	void Remove(int32 ID);
-	void Update(int32 ID, const FVector& NewPosition);
-	void QueryRadius(const FVector& Center, float Radius, TArray<int32>& OutIDs) const;
+	void BatchInsert(const TArray<uint32>& InIDs, const TArray<FVector>& Positions);
+	void BatchInsert(const TArray<TSharedPtr<FOctreeEntry>>& Entries);
+	void Insert(uint32 ID, const FVector& Position);
+	void Insert(const TSharedPtr<FOctreeEntry>& Entry);
+	void BatchRemove(const TArray<uint32>& IDs);
+	void Remove(uint32 ID);
+	void Update(uint32 ID, const FVector& NewPosition);
+	void QueryRadius(const FVector& Center, float Radius, TArray<uint32>& OutIDs) const;
 	FOctreeNode* GetNodeFromLocation(const FVector& Location) const;
-	FVector FindID(int32 ID);
+	FOctreeEntry* FindID(uint32 ID);
 	void Clear();
 
 	void Resize(const FBox& NewBounds, float NewBoxMinSize);
 	
 	void DrawAll(const UWorld* World, const FOctreeNode& Node, const FColor& DrawColor) const;
-	void DrawGraph(const UWorld* World, const FColor& DrawColor) const;
+	void DrawEdges(const UWorld* World, const FOctreeNode& Node, const FColor& DrawColor) const;
 	void DrawNodes(const UWorld* World, const FOctreeNode& Node, const FColor& DrawColor) const;
 	void DrawBlockedNodes(const UWorld* World, const FOctreeNode& Node, const FColor& DrawColor) const;
 	
 	TArray<FVector> FindPath(const FVector& StartPosition, const FVector& GoalPosition);
+	bool IsOctreeValid() const;
+
 protected:
 	
 	TArray<FVector> FindPath(const FOctreeNode& StartNode, const FOctreeNode& GoalNode);
-	static TArray<FVector> BacktrackPath(const TMap<uint32, FOctreeGraphNode>& NodeMap, const FOctreeNode& GoalNode);
+	static TArray<FVector> BacktrackPath(const TMap<uint32, FOctreeNode>& NodeMap, const FOctreeNode& GoalNode);
 	static float CalculateHeuristicDistance(const FOctreeNode& StartNode, const FOctreeNode& GoalNode);
 	
-	TArray<FOctreeEntry> GetAllEntries();
-	void UpdateEmptyNodesAndEdges(FOctreeNode& Node, bool Init = false);
+	void AddEdge(const FOctreeNode& InNodeA, const FOctreeNode& InNodeB);
+	void ClearEdgesFor(const FOctreeNode& InNode);
+	
+	TArray<TSharedPtr<FOctreeEntry>> GetAllEntries();
+	void RecalculateEmptyNodesAndEdges(FOctreeNode& Node, bool Init = false);
 	void UpdateEmptyNodeEdges();
 
+	void MakeRequiredUpdates();
+	void RemoveNodesWithEntriesAndChildren(TArray<TSharedPtr<FOctreeNode>>& RequiredEdgeUpdates);
+	
+	static TArray<TSharedPtr<FOctreeNode>> ConvertIDsToNodes(const TMap<uint32, TSharedPtr<FOctreeNode>>& NodesByID, const TSet<uint32>& IDs);
+	static TArray<TSharedPtr<FOctreeNode>> AddEdgesOfNodes(const TArray<TSharedPtr<FOctreeNode>>& Nodes);
 public:
 	TArray<FOctreeNode*> EmptyNodes;
 	TArray<FOctreeNode*> BlockedNodes;
 	TSharedPtr<FOctreeNode> Root;
-	FOctreeGraph Graph;
+	
+	TMap<uint32, TSharedPtr<FOctreeEntry>> EntriesByID;
+	TMap<uint32, TSharedPtr<FOctreeNode>> NodesByID;
+	TSet<TSharedPtr<FOctreeEdge>> Edges;
+	
+	TSet<uint32> NodesThatRequireEdgeUpdate;
+	
+	//FOctreeGraph Graph;
 	
 	FBox Bounds;
 	float BoxMinSize;
+	
 };
