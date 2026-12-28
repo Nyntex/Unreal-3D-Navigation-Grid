@@ -59,7 +59,6 @@ protected:
 	static float CalculateHeuristicDistance(const FOctreeNode& StartNode, const FOctreeNode& GoalNode);
 	
 	void AddEdge(const FOctreeNode& InNodeA, const FOctreeNode& InNodeB);
-	void ClearEdgesFor(const FOctreeNode& InNode);
 	
 	TArray<TSharedPtr<FOctreeEntry>> GetAllEntries();
 	void RecalculateEmptyNodesAndEdges(FOctreeNode& Node, bool Init = false);

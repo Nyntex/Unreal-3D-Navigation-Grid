@@ -134,6 +134,7 @@ void FLatentMoveToActorOrLocation3D::GetNewPath()
 		Output = EMoveOutputPins::OnFailed;
 		return;
 	}
+	
 	MovementTarget->GetWorld()->LineTraceSingleByChannel(HitResult, MovementTarget->GetActorLocation(), MoveLocation, ECC_Visibility);
 
 	if(!HitResult.bBlockingHit)

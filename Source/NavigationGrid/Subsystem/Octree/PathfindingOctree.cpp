@@ -48,12 +48,14 @@ void FPathfindingOctree::BatchInsert(const TArray<TSharedPtr<FOctreeEntry>>& Ent
 		Root->Insert(Entry);
 		
 		//TODO: REMOVE HARDCODED VALUE
-		if (NodesThatRequireEdgeUpdate.Num() >= 25)
+		if (NodesThatRequireEdgeUpdate.Num() >= 30)
 		{
 			MakeRequiredUpdates();
 		}
 	}
+	
 	MakeRequiredUpdates();
+	
 }
 
 void FPathfindingOctree::Insert(const uint32 ID, const FVector& Position)
@@ -430,11 +432,6 @@ void FPathfindingOctree::AddEdge(const FOctreeNode& InNodeA, const FOctreeNode& 
 	}
 }
 
-void FPathfindingOctree::ClearEdgesFor(const FOctreeNode& InNode)
-{
-	
-}
-
 TArray<TSharedPtr<FOctreeEntry>> FPathfindingOctree::GetAllEntries()
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE_STR("FPathfindingOctree::GetAllEntries");
@@ -449,16 +446,12 @@ void FPathfindingOctree::RecalculateEmptyNodesAndEdges(FOctreeNode& Node, bool I
 		TRACE_CPUPROFILER_EVENT_SCOPE_STR("FPathfindingOctree::UpdateEmptyNodesAndEdges - Init");
 		const int32 EmptyNodesSlack = EmptyNodes.Num();
 		EmptyNodes.Empty(EmptyNodesSlack);
-		//int32 EdgesSlack = Graph.Edges.Num();
-		//Graph.Edges.Empty(EmptyNodesSlack * 8);
-		//const int32 GraphNodesSlack = Graph.Nodes.Num();
-		//Graph.Nodes.Empty(GraphNodesSlack);
+		NodesThatRequireEdgeUpdate.Empty();
 	}
 	
 	if (!Node.HasChildren() && Node.Entries.IsEmpty())
 	{
 		EmptyNodes.Add(&Node);
-		//Graph.AddNode(Node);
 		return;
 	}
 	
@@ -490,7 +483,7 @@ void FPathfindingOctree::RecalculateEmptyNodesAndEdges(FOctreeNode& Node, bool I
 void FPathfindingOctree::UpdateEmptyNodeEdges()
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE_STR("FPathfindingOctree::UpdateEmptyNodeEdges");
-	Edges.Reserve(Edges.Num() + EmptyNodes.Num()*EmptyNodes.Num());
+	Edges.Reserve(EmptyNodes.Num()+EmptyNodes.Num());
 	for (int32 i = 0; i < EmptyNodes.Num(); ++i)
 	{
 		if (!EmptyNodes[i])

@@ -7,7 +7,7 @@
 #include "NavigationGrid/Interfaces/NavGridPathfindRequester.h"
 #include "NavigationGrid/Volume/NavGridInfo.h"
 #include "NavigationGrid/Volume/NavNode.h"
-#include "Octree/AsyncPathfindingOctree.h"
+#include "Octree/AsyncPathfindingOctreeThread.h"
 #include "Octree/PathfindingOctree.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "NavGridWorldSubsystem.generated.h"
@@ -21,8 +21,6 @@ class NAVIGATIONGRID_API UNavGridWorldSubsystem : public UWorldSubsystem
 	GENERATED_BODY()
 	
 public:
-	~UNavGridWorldSubsystem();
-	
 	UFUNCTION(BlueprintCallable, meta=(WorldContext=WorldContext))
 	static UNavGridWorldSubsystem* Get(const UObject* WorldContext);
 	
@@ -54,15 +52,15 @@ public:
 	//Actor is getting prioritized over the position so set one of them, not both
 	//Returns: An Array of Vector3 where the first position is the first Node to move to
 	//and the last position is the position you put in
-	UFUNCTION(BlueprintCallable, Category = "Height Navigation Volume", meta=(ExpandEnumAsExecs="ReturnValue"))
-	void FindPath(const FVector& StartPos, AActor* StartActor, const FVector& GoalPos, AActor* GoalActor, ENavGridPathFindingSuccess& ReturnValue, TArray<FVector>& Path);
+	// UFUNCTION(BlueprintCallable, Category = "Height Navigation Volume", meta=(ExpandEnumAsExecs="ReturnValue"))
+	// void FindPath(const FVector& StartPos, AActor* StartActor, const FVector& GoalPos, AActor* GoalActor, ENavGridPathFindingSuccess& ReturnValue, TArray<FVector>& Path);
 
 	UFUNCTION(BlueprintCallable, Category = "Height Navigation Volume")
 	void FindOctreePath(const FVector& StartPos, const FVector& GoalPos, TArray<FVector>& Path);
 	
 protected:
-	void RegisterCommands();
-	void Cmd_ShowRegisteredGrids(const TArray<FString>& Args);
+	// void RegisterCommands();
+	// void Cmd_ShowRegisteredGrids(const TArray<FString>& Args);
 	
 	UFUNCTION(BlueprintCallable, BlueprintPure)
 	ANavGridVolume* GetNavGridVolumeForLocations_Internal(const FVector& StartPosition, const FVector& EndPosition) const;
@@ -72,7 +70,7 @@ protected:
 	
 	void ClearInvalidVolumes();
 	
-	TArray<FVector> BacktrackPath(const FNavNode& StartNode, const FNavNode& GoalNode, const TMap<FVector, FNavNode>& CheckedNodes, const FGridInfo& GridInfo) const;
+	// TArray<FVector> BacktrackPath(const FNavNode& StartNode, const FNavNode& GoalNode, const TMap<FVector, FNavNode>& CheckedNodes, const FGridInfo& GridInfo) const;
 	void OnPathfindRequestFinished(const TArray<FVector>& Path, uint32 RequestID);
 	
 	UFUNCTION(BlueprintCallable)
@@ -127,4 +125,5 @@ protected:
 	FAsyncPathfindingOctreeThread OctreeThread;
 	
 	bool IsOctreeValid() const;
+	bool IsOctreeThreadValid() const;
 };

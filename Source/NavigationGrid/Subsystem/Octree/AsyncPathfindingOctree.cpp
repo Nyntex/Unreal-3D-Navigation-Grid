@@ -35,23 +35,41 @@ uint32 FAsyncPathfindingOctree::Run()
 			return 1;
 		}
 		
-		if (!PendingAddEntries.IsEmpty())
+		CopyPendingEntries();
+		
+		FScopeLock Lock(&CalculationLock);
+		if (!InternalPendingAddEntries.IsEmpty())
 		{
-			FScopeLock Lock(&EntryLock);
-			Octree->BatchInsert(PendingAddEntries);
-			PendingAddEntries.Empty();
+			//not adding all at once ensures we can grab the calculation lock in between cycles for other stuff
+			TArray<TSharedPtr<FOctreeEntry>> ToInsert;
+			//TODO: Remove hardcoded value
+			ToInsert.Reserve(10);
+			int Inserted = 0;
+			for (int32 i = InternalPendingAddEntries.Num() - 1; i >= 0 && Inserted <= 10; --i)
+			{
+				++Inserted;
+				ToInsert.Add(InternalPendingAddEntries.Pop());
+			}
+			Octree->BatchInsert(ToInsert);
 		}
-		else if (!PendingRemoveEntries.IsEmpty())
+		else if (!InternalPendingRemoveEntries.IsEmpty())
 		{
-			FScopeLock Lock(&EntryLock);
-			Octree->BatchRemove(PendingRemoveEntries);
-			PendingRemoveEntries.Empty();
+			Octree->BatchRemove(InternalPendingRemoveEntries);
+			InternalPendingRemoveEntries.Empty();
 		}
-		else if (!PendingUpdateEntries.IsEmpty())
+		else if (!InternalPendingUpdateEntries.IsEmpty())
 		{
-			FScopeLock Lock(&EntryLock);
-			Octree->BatchUpdate(PendingUpdateEntries);
-			PendingUpdateEntries.Empty();
+			//not updating all at once, same reason as before
+			TArray<TTuple<uint32, FVector>> ToUpdate;
+			//TODO: Remove hardcoded value
+			ToUpdate.Reserve(10);
+			int Inserted = 0;
+			for (int32 i = InternalPendingUpdateEntries.Num() - 1; i >= 0 && Inserted <= 10; --i)
+			{
+				++Inserted;
+				ToUpdate.Add(InternalPendingUpdateEntries.Pop());
+			}
+			Octree->BatchUpdate(InternalPendingUpdateEntries);
 		}
 	}
 	
@@ -107,9 +125,23 @@ void FAsyncPathfindingOctree::UpdateEntries(const TArray<TTuple<uint32, FVector>
 	PendingUpdateEntries.Append(Entries);
 }
 
+TArray<FVector> FAsyncPathfindingOctree::FindPath(const FVector& StartPos, const FVector& GoalPos)
+{
+	FScopeLock Scope(&CalculationLock);
+	
+	if (!CheckIsValid())
+	{
+		Stop();
+		StopCode = 1;
+		return {};
+	}
+	
+	return Octree->FindPath(StartPos, GoalPos);
+}
+
 void FAsyncPathfindingOctree::Draw(const EOctreeDrawType DrawType, const UWorld* World, const FColor& InitialColor )
 {
-	FScopeLock Scope(&EntryLock);
+	FScopeLock Scope(&CalculationLock);
 	
 	if (!CheckIsValid() || 
 		!IsValid(World))
@@ -142,6 +174,20 @@ bool FAsyncPathfindingOctree::CheckIsValid() const
 {
 	return Octree.IsValid() &&
 		Octree->IsOctreeValid();
+}
+
+void FAsyncPathfindingOctree::CopyPendingEntries()
+{
+	FScopeLock Lock(&EntryLock);
+	
+	InternalPendingAddEntries.Append(PendingAddEntries);
+	PendingAddEntries.Empty();
+	
+	InternalPendingRemoveEntries.Append(PendingRemoveEntries);
+	PendingRemoveEntries.Empty();
+	
+	InternalPendingUpdateEntries.Append(PendingUpdateEntries);
+	PendingUpdateEntries.Empty();
 }
 
 

@@ -2,11 +2,8 @@
 
 #pragma once
 
-#include "CoreMinimal.h"
+#include "AsyncPathfindingOctreeThread.h"
 #include "PathfindingOctree.h"
-
-class FAsyncPathfindingOctree;
-struct FAsyncPathfindingOctreeThread;
 
 enum class EOctreeDrawType : uint8
 {
@@ -34,24 +31,28 @@ public:
 	void RemoveEntries(const TArray<uint32>& Entries);
 	void UpdateEntries(const TArray<TTuple<uint32, FVector>>& Entries);
 	
+	TArray<FVector> FindPath(const FVector& StartPos, const FVector& GoalPos);
+	
 	void Draw(const EOctreeDrawType DrawType, const UWorld* World, const FColor& InitialColor);
 	
-protected:
 	bool CheckIsValid() const;
+protected:
+	void CopyPendingEntries();
 	
-	bool bIsRunning = false;
+	bool bIsRunning = true;
 	int32 StopCode = 0;
 	
 	TUniquePtr<FPathfindingOctree> Octree;
 	
+	//Ensures only one thread accesses these variables
 	FCriticalSection EntryLock;
 	TArray<TSharedPtr<FOctreeEntry>> PendingAddEntries;
 	TArray<uint32> PendingRemoveEntries;
 	TArray<TTuple<uint32, FVector>> PendingUpdateEntries;
-};
-
-struct FAsyncPathfindingOctreeThread
-{
-	TUniquePtr<FRunnableThread> Thread = nullptr;
-	TSharedPtr<FAsyncPathfindingOctree> AsyncOctree = nullptr;
+	
+	//Ensures the Octree is not calculating anything while we access it
+	FCriticalSection CalculationLock;
+	TArray<TSharedPtr<FOctreeEntry>> InternalPendingAddEntries;
+	TArray<uint32> InternalPendingRemoveEntries;
+	TArray<TTuple<uint32, FVector>> InternalPendingUpdateEntries;
 };
