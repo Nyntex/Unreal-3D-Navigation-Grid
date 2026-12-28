@@ -37,6 +37,12 @@ uint32 FAsyncPathfindingOctree::Run()
 		
 		CopyPendingEntries();
 		
+		if (InternalPendingResizeBounds.IsValid)
+		{
+			FScopeLock Lock(&CalculationLock);
+			Octree->Resize(InternalPendingResizeBounds, Octree->BoxMinSize);
+		}
+		
 		FScopeLock Lock(&CalculationLock);
 		if (!InternalPendingAddEntries.IsEmpty())
 		{
@@ -125,6 +131,13 @@ void FAsyncPathfindingOctree::UpdateEntries(const TArray<TTuple<uint32, FVector>
 	PendingUpdateEntries.Append(Entries);
 }
 
+void FAsyncPathfindingOctree::Resize(const FBox& NewBounds)
+{
+	FScopeLock Lock(&EntryLock);
+	
+	PendingResizeBounds = NewBounds;
+}
+
 TArray<FVector> FAsyncPathfindingOctree::FindPath(const FVector& StartPos, const FVector& GoalPos)
 {
 	FScopeLock Scope(&CalculationLock);
@@ -188,6 +201,9 @@ void FAsyncPathfindingOctree::CopyPendingEntries()
 	
 	InternalPendingUpdateEntries.Append(PendingUpdateEntries);
 	PendingUpdateEntries.Empty();
+	
+	InternalPendingResizeBounds = PendingResizeBounds;
+	PendingResizeBounds = FBox();
 }
 
 

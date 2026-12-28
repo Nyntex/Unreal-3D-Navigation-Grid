@@ -3,13 +3,7 @@
 
 #include "NavGridWorldSubsystem.h"
 
-#include <queue>
-
-#include "Kismet/KismetStringLibrary.h"
-#include "NavigationGrid/NavGridStatics.h"
-#include "NavigationGrid/NavigationGrid.h"
 #include "NavigationGrid/LatentAction/LAMoveToLocationOrActor3D.h"
-#include "NavigationGrid/Settings/NavGridDeveloperSettings.h"
 #include "NavigationGrid/Volume/NavGridVolume.h"
 #include "Octree/AsyncPathfindingOctree.h"
 #include "Octree/OctreeEntry.h"
@@ -27,22 +21,10 @@ UNavGridWorldSubsystem* UNavGridWorldSubsystem::Get(const UObject* WorldContextO
 void UNavGridWorldSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
-	
-	//RegisterCommands();
 }
 
 void UNavGridWorldSubsystem::Deinitialize()
 {
-	for (IConsoleCommand* Command : RegisteredConsoleCommands)
-	{
-		if (!Command)
-		{
-			continue;
-		}
-		IConsoleManager::Get().UnregisterConsoleObject(Command);
-	}
-	RegisteredConsoleCommands.Empty();
-	
 	if (OctreeThread.Thread.IsValid())
 	{
 		OctreeThread.Thread->Kill(true);
@@ -162,17 +144,6 @@ bool UNavGridWorldSubsystem::IsPawnBeingMoved(APawn* Pawn)
 		Subsystem->LatentMovingPawns.Contains(Pawn);
 }
 
-ANavGridVolume* UNavGridWorldSubsystem::GetNavGridVolumeForLocations(const UObject* WorldContext,
-                                                                                       const FVector& StartPosition, const FVector& EndPosition)
-{
-	UNavGridWorldSubsystem* Subsystem = Get(WorldContext);
-	if (!IsValid(Subsystem))
-	{
-		return nullptr;
-	}
-	return Subsystem->GetNavGridVolumeForLocations_Internal(StartPosition, EndPosition);
-}
-
 void UNavGridWorldSubsystem::OnAsyncActionFinished(UAAMoveToLocationOrActor3D* AsyncAction)
 {
 	if (!IsValid(AsyncAction) ||
@@ -188,8 +159,6 @@ void UNavGridWorldSubsystem::OnAsyncActionFinished(UAAMoveToLocationOrActor3D* A
 void UNavGridWorldSubsystem::RunPathfinder(TScriptInterface<INavGridPathfindRequester> Instigator, const FVector& StartPos, AActor* StartActor,
 	const FVector& GoalPos, AActor* GoalActor)
 {
-	PathfindingLock.TryLock();
-	++PathfindersRunning;
 	uint32 RequestID = NextRequestID;
 	
 	RequesterMap.Add(RequestID, Instigator);
@@ -220,182 +189,6 @@ void UNavGridWorldSubsystem::RunPathfinder(TScriptInterface<INavGridPathfindRequ
 	});
 }
 
-// void UNavGridWorldSubsystem::FindPath(const FVector& StartPos, AActor* StartActor, const FVector& GoalPos, AActor* GoalActor, 
-//                                       ENavGridPathFindingSuccess& ReturnValue, TArray<FVector>& Path)
-// {
-// 	TRACE_CPUPROFILER_EVENT_SCOPE_STR(__FUNCTION__)
-// 	
-// 	FVector StartPosition = StartPos;
-// 	if (IsValid(StartActor))
-// 	{
-// 		StartPosition = StartActor->GetActorLocation();
-// 	}
-// 	
-// 	FVector GoalPosition = GoalPos;
-// 	if (IsValid(GoalActor))
-// 	{
-// 		GoalPosition = GoalActor->GetActorLocation();
-// 	}
-// 	
-// 	ANavGridVolume* Volume = GetNavGridVolumeForLocations_Internal(StartPosition, GoalPosition);
-// 	if (!IsValid(Volume))
-// 	{
-// 		ReturnValue = ENavGridPathFindingSuccess::Failed;
-// 		return;
-// 	}
-// 	
-// 	ReturnValue = ENavGridPathFindingSuccess::Failed;
-// 	Path.Empty();
-// 	if (Volume->IsGridEmpty())
-// 	{
-// 		return;
-// 	}
-//
-// 	FNavNode StartNode = FNavNode();
-// 	FNavNode GoalNode = FNavNode();
-//
-// 	const FGridInfo& GridInfo = Volume->GetGridInfo();
-// 	const TArray<F_YLayer>& Grid = GridInfo.Grid();
-//
-// 	//Setup Start Node
-// 	{
-// 		if (StartActor != nullptr)
-// 		{
-// 			StartNode = Volume->GetNodeFromPosition(StartActor->GetActorLocation(), GridInfo);
-// 		}
-// 		else if (!StartPos.IsZero())
-// 		{
-// 			StartNode = Volume->GetNodeFromPosition(StartPos, GridInfo);
-// 		}
-// 		else
-// 		{
-// 			return;
-// 		}
-// 	}
-// 	if (!Volume->IsNodeValid(StartNode, Grid) ||
-// 		!Volume->IsUnblocked(StartNode, Grid))
-// 	{
-// 		return;
-// 	}
-//
-// 	//Setup Goal Node
-// 	{
-// 		if (GoalActor != nullptr)
-// 		{
-// 			GoalNode = Volume->GetNodeFromPosition(GoalActor->GetActorLocation(), GridInfo);
-// 		}
-// 		else if (!GoalPos.IsZero())
-// 		{
-// 			GoalNode = Volume->GetNodeFromPosition(GoalPos, GridInfo);
-// 		}
-// 		else
-// 		{
-// 			return;
-// 		}
-// 	}
-//     
-// 	if (!Volume->IsNodeValid(GoalNode, Grid) ||
-// 		!Volume->IsUnblocked(GoalNode, Grid))
-// 	{
-// 		return;
-// 	}
-//     
-// 	if (Volume->IsDestination(StartNode, GoalNode))
-// 	{
-// 		Path.Add(GoalPos);
-// 		ReturnValue = ENavGridPathFindingSuccess::Success;
-// 		return;
-// 	}
-// 	
-// 	std::priority_queue<FNavNode> OpenQueue = std::priority_queue<FNavNode>();
-// 	
-// 	TMap<FVector, FNavNode> CheckedNodes = {};
-// 	CheckedNodes.Reserve((Grid.Num() * Grid[0].Num() * Grid[0][0].Num()) / 2.f);
-// 	
-//     int32 X = StartNode.X;
-//     int32 Y = StartNode.Y;
-//     int32 Z = StartNode.Z;
-// 	
-// 	StartNode.hCost = Volume->CalculateHeuristicDistance(X, Y, Z, GoalNode);
-//     StartNode.fCost = StartNode.hCost;
-//     StartNode.gCost = 0;
-//     StartNode.ParentX = X;
-//     StartNode.ParentY = Y;
-//     StartNode.ParentZ = Z;
-//
-// 	CheckedNodes.Add(StartNode.Pos(), StartNode);
-// 	
-//     OpenQueue.push(StartNode);
-// 	
-// 	FNavNode ClosestNodeFound = StartNode;
-// 	
-// 	FNavNode CurrentNode = StartNode;
-//     //steps = 0;
-//     while (!OpenQueue.empty() && CurrentNode != GoalNode)
-//     {
-// 		TRACE_CPUPROFILER_EVENT_SCOPE_STR("UHeightNavigationWorldSubsystem::FindPath - Pathfind Iteration");
-//         //steps++;
-//         CurrentNode = OpenQueue.top();
-//         OpenQueue.pop();
-//
-//         X = CurrentNode.X;
-//         Y = CurrentNode.Y;
-//         Z = CurrentNode.Z;
-//
-//     	if (CurrentNode.hCost < ClosestNodeFound.hCost)
-//     	{
-//     		ClosestNodeFound = CurrentNode;
-//     	}
-//     	
-//         for(const FVector& Neighbor : CurrentNode.Neighbors)
-//         {
-//             if(Volume->IsNodeValid(Neighbor.X, Neighbor.Y, Neighbor.Z, Grid))
-//             {
-//             	FNavNode NeighborNode = Grid[Neighbor.X][Neighbor.Y][Neighbor.Z];
-//             	
-//                 if (Neighbor == GoalNode)
-//                 {
-//                 	NeighborNode.gCost = CurrentNode.gCost + 1.0f;
-//                 	NeighborNode.hCost = 0;
-//                 	NeighborNode.fCost = NeighborNode.gCost;
-//                     NeighborNode.ParentX = CurrentNode.X;
-//                     NeighborNode.ParentY = CurrentNode.Y;
-//                     NeighborNode.ParentZ = CurrentNode.Z;
-//                 	CurrentNode = NeighborNode;
-//                 	break;
-//                 }
-//             	
-//             	NeighborNode.gCost = CurrentNode.gCost + 1.0f;
-//             	NeighborNode.hCost = Volume->CalculateHeuristicDistance(Neighbor.X, Neighbor.Y, Neighbor.Z, GoalNode);
-//             	NeighborNode.fCost = NeighborNode.gCost + NeighborNode.hCost;
-//             	
-//             	FNavNode* CheckedNodePtr = CheckedNodes.Find(Neighbor);
-//             	if ((CheckedNodePtr && CheckedNodePtr->fCost > NeighborNode.fCost) ||
-//             		(!CheckedNodePtr))
-//             	{
-//             		NeighborNode.ParentX = CurrentNode.X;
-//             		NeighborNode.ParentY = CurrentNode.Y;
-//             		NeighborNode.ParentZ = CurrentNode.Z;
-//             		
-//             		CheckedNodes.Add(Neighbor, NeighborNode);
-// 					OpenQueue.push(NeighborNode);
-//             	}
-//             }
-//         }
-//     }
-// 	
-// 	//check if goal is reached
-// 	if (CurrentNode != GoalNode &&
-// 		UNavGridDeveloperSettings::GetPathFindUseIncompletePath())
-// 	{
-// 		UE_LOG(LogNavigationGrid, Warning, TEXT("Pathfinding could not find a path to the goal. Using closest Node as goal"))
-// 		CurrentNode = ClosestNodeFound;
-// 	}
-// 	
-// 	ReturnValue = ENavGridPathFindingSuccess::Success;
-// 	Path = BacktrackPath(StartNode, CurrentNode, CheckedNodes, GridInfo);
-// }
-
 void UNavGridWorldSubsystem::FindOctreePath(const FVector& StartPos, const FVector& GoalPos, TArray<FVector>& Path)
 {
 	if (!IsOctreeThreadValid())
@@ -404,68 +197,7 @@ void UNavGridWorldSubsystem::FindOctreePath(const FVector& StartPos, const FVect
 	}
 	
 	Path.Empty();
-	//Path = Octree->FindPath(StartPos, GoalPos);
 	Path = OctreeThread.AsyncOctree->FindPath(StartPos, GoalPos);
-	DrawVectorArray(this, Path);
-}
-
-// void UNavGridWorldSubsystem::Cmd_ShowRegisteredGrids(const TArray<FString>& Args)
-// {
-// 	int32 ShowType = 0;
-// 	if (!Args.IsEmpty())
-// 	{
-// 		ShowType = UKismetStringLibrary::Conv_StringToInt(Args[0]);
-// 	}
-// 	
-// 	if (ShowType >= static_cast<int>(EShowGridType::MAX))
-// 	{
-// 		return;
-// 	}
-// 	
-// 	for (ANavGridVolume* Volume : RegisteredVolumes)
-// 	{
-// 		if (!IsValid(Volume))
-// 		{
-// 			continue;
-// 		}
-// 		
-// 		Volume->SetShowGridType(static_cast<EShowGridType>(ShowType));
-// 	}
-// }
-
-// void UNavGridWorldSubsystem::RegisterCommands()
-// {
-// 	IConsoleManager::Get().RegisterConsoleCommand(
-// 	TEXT("r.NavGrid.ShowGrids"),
-// 	TEXT("Set the value corresponding to what kind of things you want to see:\n")
-// 	TEXT("	0 = Everything, \n")
-// 	TEXT("	1 = Only Blocking, \n")
-// 	TEXT("	2 = Only Non-Blocking, \n"),
-// 	FConsoleCommandWithArgsDelegate::CreateUObject(this, &UNavGridWorldSubsystem::Cmd_ShowRegisteredGrids)
-// 	);
-// }
-
-ANavGridVolume* UNavGridWorldSubsystem::GetNavGridVolumeForLocations_Internal(const FVector& StartPosition,
-                                                                              const FVector& EndPosition) const
-{
-	TRACE_CPUPROFILER_EVENT_SCOPE_STR("UHeightNavigationWorldSubsystem::GetNavGridVolumeForLocations")
-	
-	for(ANavGridVolume* Volume : RegisteredVolumes)
-	{
-		if (!IsValid(Volume))
-		{
-			continue;
-		}
-		
-		const FGridInfo& GridInfo = Volume->GetGridInfo();
-		if(Volume->IsInsideVolume(StartPosition, GridInfo) && 
-			Volume->IsInsideVolume(EndPosition, GridInfo))
-		{
-			return Volume;
-		}
-	}
-
-	return nullptr;
 }
 
 void UNavGridWorldSubsystem::CancelAsyncActionForPawn(APawn const* Pawn)
@@ -522,43 +254,11 @@ void UNavGridWorldSubsystem::ClearInvalidVolumes()
 	}
 }
 
-// TArray<FVector> UNavGridWorldSubsystem::BacktrackPath(const FNavNode& StartNode, const FNavNode& GoalNode,
-// 	const TMap<FVector, FNavNode>& CheckedNodes, const FGridInfo& GridInfo) const
-// {
-// 	TRACE_CPUPROFILER_EVENT_SCOPE_STR("UHeightNavigationWorldSubsystem::BacktrackPath")
-// 	//expects the CheckedNodes to have all required nodes
-// 	TArray<FVector> Path;
-// 	Path.Reserve(GoalNode.gCost);
-// 	
-// 	const FNavNode* CurrentNode = &GoalNode;
-// 	Path.Add(NavGridStatics::GetWorldPositionFromNode(*CurrentNode, GridInfo));
-// 	
-// 	while (CurrentNode && *CurrentNode != StartNode)
-// 	{
-// 		const FNavNode* FoundNode = CheckedNodes.Find(CurrentNode->ParentPos());
-// 		if (!FoundNode)
-// 		{
-// 			UE_LOG(LogNavigationGrid, Error, TEXT("Tracing path resulted in invalid node. Aborting."))
-// 			return {};
-// 		}
-// 		CurrentNode = FoundNode;
-// 		Path.Add(NavGridStatics::GetWorldPositionFromNode(*CurrentNode, GridInfo));
-// 	}
-// 	
-// 	{
-// 		TRACE_CPUPROFILER_EVENT_SCOPE_STR("UHeightNavigationWorldSubsystem::BacktrackPath - Reversing Path")
-// 		Algo::Reverse(Path);
-// 	}
-// 	return Path;
-// }
-
 void UNavGridWorldSubsystem::OnPathfindRequestFinished(const TArray<FVector>& Path, uint32 RequestID)
 {
-	--PathfindersRunning;
-	if (PathfindersRunning == 0)
-	{
-		PathfindingLock.Unlock();
-	}
+#if WITH_EDITOR
+	DrawVectorArray(this, Path);
+#endif
 	
 	TScriptInterface<INavGridPathfindRequester> Requester;
 	if (!RequesterMap.RemoveAndCopyValue(RequestID, Requester))
@@ -603,21 +303,13 @@ void UNavGridWorldSubsystem::ResizeOctree()
 {
 	ClearInvalidVolumes();
 	FBox NewBounds = GetOctreeBounds();
-	// if (!IsOctreeValid())
-	// {
-	// 	Octree = MakeUnique<FPathfindingOctree>(NewBounds, MinSize);
-	// 	OctreeThread = FAsyncPathfindingOctree::CreateAsyncPathfindingOctree(NewBounds, MinSize);
-	// 	return;
-	// }
-	//
-	// Octree->Resize(NewBounds, MinSize);
 	
-	//New Async Octree
 	if (IsOctreeThreadValid())
 	{
-		OctreeThread.AsyncOctree->Stop();
-		OctreeThread.Thread->WaitForCompletion();
+		OctreeThread.AsyncOctree->Resize(NewBounds);
+		return;
 	}
+	
 	OctreeThread = FAsyncPathfindingOctree::CreateAsyncPathfindingOctree(NewBounds, MinSize);
 }
 
@@ -667,6 +359,7 @@ FBox UNavGridWorldSubsystem::GetOctreeBounds() const
 
 void UNavGridWorldSubsystem::VisualizeOctree()
 {
+#if WITH_EDITOR
 	UWorld* World = GetWorld();
 	if (!IsOctreeThreadValid() ||
 		!IsValid(World))
@@ -675,32 +368,34 @@ void UNavGridWorldSubsystem::VisualizeOctree()
 	}
 	
 	OctreeThread.AsyncOctree->Draw(EOctreeDrawType::Nodes, World, FColor::Orange);
-	
-	//Octree->DrawNodes(World, *Octree->Root, FColor::Orange);
+#endif
 }
 
 void UNavGridWorldSubsystem::VisualizeOctreeGraph()
 {
+#if WITH_EDITOR
 	UWorld* World = GetWorld();
 	if (!IsOctreeThreadValid() ||
 		!IsValid(World))
 	{
 		return;
 	}
-	OctreeThread.AsyncOctree->Draw(EOctreeDrawType::Edges, World, FColor::Orange);
-	//Octree->DrawEdges(World, *Octree->Root, FColor::Cyan);
+	OctreeThread.AsyncOctree->Draw(EOctreeDrawType::Edges, World, FColor::Cyan);
+#endif
 }
 
 void UNavGridWorldSubsystem::VisualizeBlockedOctree()
 {
+#if WITH_EDITOR
 	UWorld* World = GetWorld();
 	if (!IsOctreeThreadValid() ||
 		!IsValid(World))
 	{
 		return;
 	}
+	
 	OctreeThread.AsyncOctree->Draw(EOctreeDrawType::BlockedNodes, World, FColor::Orange);
-	//Octree->DrawBlockedNodes(World, *Octree->Root, FColor::Orange);
+#endif
 }
 
 
@@ -734,11 +429,10 @@ TArray<int32> UNavGridWorldSubsystem::AddEntriesToOctree(const TArray<FVector>& 
 	
 	for (int32 i = 0; i < Positions.Num(); ++i)
 	{
-		Nodes.Add(MakeShared<FOctreeEntry>(Counter++, FBox(Positions[i]-Extents[i], Positions[i]+Extents[i]), Octree.Get()));
 		CreatedIDs.Add(Counter);
+		Nodes.Add(MakeShared<FOctreeEntry>(Counter++, FBox(Positions[i]-Extents[i], Positions[i]+Extents[i]), OctreeThread.AsyncOctree->Octree.Get()));
 	}
 	
-	//Octree->BatchInsert(Nodes);
 	OctreeThread.AsyncOctree->AddEntries(Nodes);
 	
 	return CreatedIDs;
@@ -754,7 +448,6 @@ void UNavGridWorldSubsystem::RemoveEntriesFromOctree(const TArray<int32>& EntryI
 	TArray<uint32> IDs;
 	IDs.Append(EntryIDs);
 	
-	//Octree->BatchRemove(IDs);
 	OctreeThread.AsyncOctree->RemoveEntries(IDs);
 }
 
@@ -772,11 +465,6 @@ FVector UNavGridWorldSubsystem::GetRandomPositionInOctreeBounds() const
 	float RandomZ = FMath::RandRange(OctreeBounds.Min.Z, OctreeBounds.Max.Z);
 	
 	return FVector(RandomX, RandomY, RandomZ);
-}
-
-bool UNavGridWorldSubsystem::IsOctreeValid() const
-{
-	return Octree.IsValid() && Octree->Root.IsValid();
 }
 
 bool UNavGridWorldSubsystem::IsOctreeThreadValid() const

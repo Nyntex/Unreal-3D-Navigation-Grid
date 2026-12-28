@@ -2,11 +2,8 @@
 
 #pragma once
 
-#include "NavigationGrid/NavGridStatics.h"
 #include "NavigationGrid/AsyncAction/AAMoveToLocationOrActor3D.h"
 #include "NavigationGrid/Interfaces/NavGridPathfindRequester.h"
-#include "NavigationGrid/Volume/NavGridInfo.h"
-#include "NavigationGrid/Volume/NavNode.h"
 #include "Octree/AsyncPathfindingOctreeThread.h"
 #include "Octree/PathfindingOctree.h"
 #include "Subsystems/WorldSubsystem.h"
@@ -38,63 +35,14 @@ public:
 	
 	static bool IsPawnBeingMoved(APawn* Pawn);
 	
-	UFUNCTION(BlueprintCallable, BlueprintPure, meta=(WorldContext=WorldContext))
-	static ANavGridVolume* GetNavGridVolumeForLocations(const UObject* WorldContext, const FVector& StartPosition, const FVector& EndPosition);
-	
 	UFUNCTION()
 	void OnAsyncActionFinished(UAAMoveToLocationOrActor3D* AsyncAction);
 	
 	UFUNCTION()
 	void RunPathfinder(TScriptInterface<INavGridPathfindRequester> Instigator, const FVector& StartPos, AActor* StartActor, const FVector& GoalPos, AActor* GoalActor);
 	
-	//Input either a world position or an actor
-	//When putting in an Actor it is converted to the Actor Location
-	//Actor is getting prioritized over the position so set one of them, not both
-	//Returns: An Array of Vector3 where the first position is the first Node to move to
-	//and the last position is the position you put in
-	// UFUNCTION(BlueprintCallable, Category = "Height Navigation Volume", meta=(ExpandEnumAsExecs="ReturnValue"))
-	// void FindPath(const FVector& StartPos, AActor* StartActor, const FVector& GoalPos, AActor* GoalActor, ENavGridPathFindingSuccess& ReturnValue, TArray<FVector>& Path);
-
 	UFUNCTION(BlueprintCallable, Category = "Height Navigation Volume")
 	void FindOctreePath(const FVector& StartPos, const FVector& GoalPos, TArray<FVector>& Path);
-	
-protected:
-	// void RegisterCommands();
-	// void Cmd_ShowRegisteredGrids(const TArray<FString>& Args);
-	
-	UFUNCTION(BlueprintCallable, BlueprintPure)
-	ANavGridVolume* GetNavGridVolumeForLocations_Internal(const FVector& StartPosition, const FVector& EndPosition) const;
-	
-	void CancelAsyncActionForPawn(APawn const* Pawn);
-	void CancelLatentActionForPawn(APawn* Pawn);
-	
-	void ClearInvalidVolumes();
-	
-	// TArray<FVector> BacktrackPath(const FNavNode& StartNode, const FNavNode& GoalNode, const TMap<FVector, FNavNode>& CheckedNodes, const FGridInfo& GridInfo) const;
-	void OnPathfindRequestFinished(const TArray<FVector>& Path, uint32 RequestID);
-	
-	UFUNCTION(BlueprintCallable)
-	static void DrawVectorArray(const UObject* WorldContext, const TArray<FVector>& Positions);
-protected:
-	UPROPERTY()
-	TArray<ANavGridVolume*> RegisteredVolumes;
-	
-	UPROPERTY()
-	TMap<APawn*, UAAMoveToLocationOrActor3D*> AsyncMovingPawns{};
-	
-	UPROPERTY()
-	TMap<APawn*, int32> LatentMovingPawns{};
-	
-	TArray<IConsoleCommand*> RegisteredConsoleCommands;
-	
-	FCriticalSection PathfindingLock{};
-	int32 PathfindersRunning = 0;
-	uint32 NextRequestID = 0;
-	TMap<uint32, TScriptInterface<INavGridPathfindRequester>> RequesterMap{};
-	
-	void ResizeOctree();
-	FBox GetOctreeBounds() const;
-	float MinSize = 125;
 	
 	UFUNCTION(BlueprintCallable)
 	void VisualizeOctree();
@@ -119,11 +67,38 @@ protected:
 	UFUNCTION(BlueprintPure, BlueprintCallable)
 	FVector GetRandomPositionInOctreeBounds() const;
 	
+protected:
+	void CancelAsyncActionForPawn(APawn const* Pawn);
+	void CancelLatentActionForPawn(APawn* Pawn);
+	
+	void ClearInvalidVolumes();
+	
+	void OnPathfindRequestFinished(const TArray<FVector>& Path, uint32 RequestID);
+	
+#if WITH_EDITOR
+	UFUNCTION(BlueprintCallable)
+	static void DrawVectorArray(const UObject* WorldContext, const TArray<FVector>& Positions);
+#endif
+protected:
+	UPROPERTY()
+	TArray<ANavGridVolume*> RegisteredVolumes;
+	
+	UPROPERTY()
+	TMap<APawn*, UAAMoveToLocationOrActor3D*> AsyncMovingPawns{};
+	
+	UPROPERTY()
+	TMap<APawn*, int32> LatentMovingPawns{};
+	
+	uint32 NextRequestID = 0;
+	TMap<uint32, TScriptInterface<INavGridPathfindRequester>> RequesterMap{};
+	
+	void ResizeOctree();
+	FBox GetOctreeBounds() const;
+	float MinSize = 125;
+	
 	int32 Counter;
-	TUniquePtr<FPathfindingOctree> Octree;
 	
 	FAsyncPathfindingOctreeThread OctreeThread;
 	
-	bool IsOctreeValid() const;
 	bool IsOctreeThreadValid() const;
 };

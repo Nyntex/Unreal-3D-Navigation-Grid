@@ -81,8 +81,6 @@ public:
 	
 	TSet<uint32> NodesThatRequireEdgeUpdate;
 	
-	//FOctreeGraph Graph;
-	
 	FBox Bounds;
 	float BoxMinSize;
 

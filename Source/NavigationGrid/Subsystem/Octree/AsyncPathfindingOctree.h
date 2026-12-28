@@ -30,12 +30,14 @@ public:
 	void AddEntries(const TArray<TSharedPtr<FOctreeEntry>>& Entries);
 	void RemoveEntries(const TArray<uint32>& Entries);
 	void UpdateEntries(const TArray<TTuple<uint32, FVector>>& Entries);
+	void Resize(const FBox& NewBounds);
 	
 	TArray<FVector> FindPath(const FVector& StartPos, const FVector& GoalPos);
 	
 	void Draw(const EOctreeDrawType DrawType, const UWorld* World, const FColor& InitialColor);
 	
 	bool CheckIsValid() const;
+	
 protected:
 	void CopyPendingEntries();
 	
@@ -49,10 +51,15 @@ protected:
 	TArray<TSharedPtr<FOctreeEntry>> PendingAddEntries;
 	TArray<uint32> PendingRemoveEntries;
 	TArray<TTuple<uint32, FVector>> PendingUpdateEntries;
+	FBox PendingResizeBounds;
 	
 	//Ensures the Octree is not calculating anything while we access it
 	FCriticalSection CalculationLock;
 	TArray<TSharedPtr<FOctreeEntry>> InternalPendingAddEntries;
 	TArray<uint32> InternalPendingRemoveEntries;
 	TArray<TTuple<uint32, FVector>> InternalPendingUpdateEntries;
+	FBox InternalPendingResizeBounds;
+	
+	
+	friend class UNavGridWorldSubsystem;
 };
