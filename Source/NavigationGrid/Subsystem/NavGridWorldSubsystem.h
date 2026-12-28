@@ -7,6 +7,7 @@
 #include "NavigationGrid/Interfaces/NavGridPathfindRequester.h"
 #include "NavigationGrid/Volume/NavGridInfo.h"
 #include "NavigationGrid/Volume/NavNode.h"
+#include "Octree/AsyncPathfindingOctree.h"
 #include "Octree/PathfindingOctree.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "NavGridWorldSubsystem.generated.h"
@@ -20,6 +21,8 @@ class NAVIGATIONGRID_API UNavGridWorldSubsystem : public UWorldSubsystem
 	GENERATED_BODY()
 	
 public:
+	~UNavGridWorldSubsystem();
+	
 	UFUNCTION(BlueprintCallable, meta=(WorldContext=WorldContext))
 	static UNavGridWorldSubsystem* Get(const UObject* WorldContext);
 	
@@ -120,5 +123,8 @@ protected:
 	
 	int32 Counter;
 	TUniquePtr<FPathfindingOctree> Octree;
+	
+	FAsyncPathfindingOctreeThread OctreeThread;
+	
 	bool IsOctreeValid() const;
 };

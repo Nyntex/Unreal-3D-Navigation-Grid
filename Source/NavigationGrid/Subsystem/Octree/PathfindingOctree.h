@@ -35,6 +35,7 @@ struct FPathfindingOctree
 	void Insert(const TSharedPtr<FOctreeEntry>& Entry);
 	void BatchRemove(const TArray<uint32>& IDs);
 	void Remove(uint32 ID);
+	void BatchUpdate(const TArray<TTuple<uint32, FVector>>& Updates);
 	void Update(uint32 ID, const FVector& NewPosition);
 	void QueryRadius(const FVector& Center, float Radius, TArray<uint32>& OutIDs) const;
 	FOctreeNode* GetNodeFromLocation(const FVector& Location) const;
@@ -69,6 +70,7 @@ protected:
 	
 	static TArray<TSharedPtr<FOctreeNode>> ConvertIDsToNodes(const TMap<uint32, TSharedPtr<FOctreeNode>>& NodesByID, const TSet<uint32>& IDs);
 	static TArray<TSharedPtr<FOctreeNode>> AddEdgesOfNodes(const TArray<TSharedPtr<FOctreeNode>>& Nodes);
+	
 public:
 	TArray<FOctreeNode*> EmptyNodes;
 	TArray<FOctreeNode*> BlockedNodes;
@@ -84,5 +86,6 @@ public:
 	
 	FBox Bounds;
 	float BoxMinSize;
-	
+
+	friend class FAsyncPathfindingOctree;
 };

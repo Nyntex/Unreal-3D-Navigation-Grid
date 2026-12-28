@@ -47,7 +47,8 @@ void FPathfindingOctree::BatchInsert(const TArray<TSharedPtr<FOctreeEntry>>& Ent
 	{
 		Root->Insert(Entry);
 		
-		if (NodesThatRequireEdgeUpdate.Num() >= 10)
+		//TODO: REMOVE HARDCODED VALUE
+		if (NodesThatRequireEdgeUpdate.Num() >= 25)
 		{
 			MakeRequiredUpdates();
 		}
@@ -76,22 +77,35 @@ void FPathfindingOctree::BatchRemove(const TArray<uint32>& IDs)
 	{
 		Root->Remove(ID);
 	}
-	MakeRequiredUpdates();
+	RecalculateEmptyNodesAndEdges(*Root, true);
 }
 
 void FPathfindingOctree::Remove(const uint32 ID)
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE_STR("FPathfindingOctree::Remove");
 	Root->Remove(ID);
-	MakeRequiredUpdates();
+	RecalculateEmptyNodesAndEdges(*Root, true);
+}
+
+void FPathfindingOctree::BatchUpdate(const TArray<TTuple<uint32, FVector>>& Updates)
+{
+	TRACE_CPUPROFILER_EVENT_SCOPE_STR("FPathfindingOctree::BatchUpdate");
+	for (const TTuple<uint32, FVector>& Entry : Updates)
+	{
+		if (Root->Remove(Entry.Key))
+		{
+			Root->Insert(MakeShared<FOctreeEntry>(Entry.Key, Entry.Value, this));
+		}
+	}
+	RecalculateEmptyNodesAndEdges(*Root, true);
 }
 
 void FPathfindingOctree::Update(const uint32 ID, const FVector& NewPosition)
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE_STR("FPathfindingOctree::Update");
-	Remove(ID);
-	Insert(ID, NewPosition);
-	MakeRequiredUpdates();
+	Root->Remove(ID);
+	Root->Insert(ID, NewPosition);
+	RecalculateEmptyNodesAndEdges(*Root, true);
 }
 
 void FPathfindingOctree::QueryRadius(const FVector& Center, float Radius, TArray<uint32>& OutIDs) const

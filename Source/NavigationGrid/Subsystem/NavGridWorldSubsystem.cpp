@@ -13,6 +13,13 @@
 #include "NavigationGrid/Volume/NavGridVolume.h"
 #include "Octree/OctreeEntry.h"
 
+UNavGridWorldSubsystem::~UNavGridWorldSubsystem()
+{
+	OctreeThread.Thread->Kill(true);
+	OctreeThread.Thread = nullptr;
+	OctreeThread.AsyncOctree = nullptr;
+}
+
 UNavGridWorldSubsystem* UNavGridWorldSubsystem::Get(const UObject* WorldContextObject)
 {
 	UWorld* World = IsValid(WorldContextObject) ? WorldContextObject->GetWorld() : nullptr;
@@ -41,6 +48,10 @@ void UNavGridWorldSubsystem::Deinitialize()
 		IConsoleManager::Get().UnregisterConsoleObject(Command);
 	}
 	RegisteredConsoleCommands.Empty();
+	
+	OctreeThread.Thread->Kill(true);
+	OctreeThread.Thread = nullptr;
+	OctreeThread.AsyncOctree = nullptr;
 	
 	Super::Deinitialize();
 }
@@ -584,10 +595,16 @@ void UNavGridWorldSubsystem::ResizeOctree()
 	if (!IsOctreeValid())
 	{
 		Octree = MakeUnique<FPathfindingOctree>(NewBounds, MinSize);
+		OctreeThread = FAsyncPathfindingOctree::CreateAsyncPathfindingOctree(NewBounds, MinSize);
 		return;
 	}
 	
 	Octree->Resize(NewBounds, MinSize);
+	
+	//New Async Octree
+	OctreeThread.AsyncOctree->Stop();
+	OctreeThread.Thread->WaitForCompletion();
+	OctreeThread = FAsyncPathfindingOctree::CreateAsyncPathfindingOctree(NewBounds, MinSize);
 }
 
 FBox UNavGridWorldSubsystem::GetOctreeBounds() const
