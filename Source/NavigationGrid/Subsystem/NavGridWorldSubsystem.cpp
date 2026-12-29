@@ -370,7 +370,6 @@ FBox UNavGridWorldSubsystem::GetOctreeBounds() const
 	
 	return FBox(AveragePosition - MaxExtent, 
 		AveragePosition + MaxExtent);
-	//return FBox(FVector(MaxPosition), FVector(MinPosition));
 }
 
 void UNavGridWorldSubsystem::VisualizeOctree()
