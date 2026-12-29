@@ -100,7 +100,6 @@ protected:
 
 	void ResizeOctree();
 	FBox GetOctreeBounds() const;
-	float MinSize = 100;
 	
 	int32 Counter;
 	

@@ -2,7 +2,6 @@
 
 #pragma once
 #include "Graph/OctreeGraph.h"
-#include "NavigationGrid/Subsystem/NavGridWorldSubsystem.h"
 
 struct FOctreeNode;
 struct FOctreeEntry;
@@ -26,7 +25,6 @@ struct FOctreeEdge;
 struct FPathfindingOctree
 {
 	FPathfindingOctree() = delete;
-	//Box size will be normalized based on input minsize and bounds
 	explicit FPathfindingOctree(const FBox& InBounds, float InBoxMinSize);
 	
 	void BatchInsert(const TArray<uint32>& InIDs, const TArray<FVector>& Positions);

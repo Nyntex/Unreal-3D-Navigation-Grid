@@ -46,7 +46,7 @@ void FOctreeNode::Insert(const TSharedPtr<FOctreeEntry>& Entry)
 	{
 		if (!IsBoundsSmallestPossible())
 		{
-			Subdivide();
+			TrySubdivide();
 			Insert(Entry);
 		}
 		else
@@ -121,7 +121,6 @@ bool FOctreeNode::FindID(int32 FindID, TTuple<TSharedPtr<FOctreeNode>, TSharedPt
 	{
 		if (Entry->EntryID == FindID)
 		{
-			//OutEntry.Key = MakeShared<FOctreeNode>(this);
 			OutEntry.Value = Entry;
 			return true;
 		}
@@ -206,7 +205,7 @@ FOctreeNode* FOctreeNode::GetNodeFromLocation(const FVector& Position)
 	return nullptr;
 }
 
-bool FOctreeNode::Subdivide()
+bool FOctreeNode::TrySubdivide()
 {
 	static const FVector SmallVector = FVector(2,2,2);
 	

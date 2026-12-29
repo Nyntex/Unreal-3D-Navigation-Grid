@@ -167,18 +167,6 @@ void FLatentMoveToActorOrLocation3D::GetNewPath()
 	Interface.SetInterface(this);
 	Interface.SetObject(Subsystem); //we need a valid uobject pointer to access the interface pointer... grrr
 	Subsystem->RunPathfinder(Interface, MovementTarget->GetActorLocation(), nullptr, MoveLocation, nullptr);
-	
-// #if WITH_EDITOR
-// 	for(int32 i = 0; i < Path.Num()-2; ++i)
-// 	{
-// 		DrawDebugLine(MovementTarget->GetWorld(), Path[i], Path[i+1], FColor::Cyan, false, 5);
-// 	}
-// #endif
-//
-// 	if (Path.IsEmpty())
-// 	{
-// 		Output = EMoveOutputPins::OnCompleted;
-// 	}
 }
 
 void FLatentMoveToActorOrLocation3D::UpdateMovement()

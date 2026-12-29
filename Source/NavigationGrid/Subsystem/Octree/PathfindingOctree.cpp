@@ -8,6 +8,7 @@
 #include "OctreeEntry.h"
 #include "Graph/OctreeEdge.h"
 #include "NavigationGrid/NavigationGrid.h"
+#include "NavigationGrid/Settings/NavGridDeveloperSettings.h"
 
 FPathfindingOctree::FPathfindingOctree(const FBox& InBounds, float InBoxMinSize)
 {
@@ -15,9 +16,6 @@ FPathfindingOctree::FPathfindingOctree(const FBox& InBounds, float InBoxMinSize)
 	Extent = FVector::OneVector * (FMath::Max3(Extent.X, Extent.Y, Extent.Z));
 	Bounds = FBox(InBounds.GetCenter() - Extent, InBounds.GetCenter() + Extent);
 	
-	// int32 NodeCount = static_cast<int32>(Extent.X / InBoxMinSize);
-	// ++NodeCount;
-	// BoxMinSize = Extent.X / NodeCount;
 	BoxMinSize = InBoxMinSize;
 	Root = MakeShared<FOctreeNode>(Bounds, Bounds, this, BoxMinSize);
 	NodesByID.Add(Root->ID, Root);
@@ -38,8 +36,7 @@ void FPathfindingOctree::BatchInsert(const TArray<uint32>& InIDs, const TArray<F
 		Root->Insert(Entry);
 		EntriesByID.Add(InIDs[i], Entry);
 		
-		//TODO: REMOVE HARDCODED VALUE
-		if (NodesThatRequireEdgeUpdate.Num() >= 30)
+		if (NodesThatRequireEdgeUpdate.Num() >= UNavGridDeveloperSettings::GetEntryAddRecalcOptimizationCount())
 		{
 			MakeRequiredUpdates();
 		}
@@ -62,8 +59,7 @@ void FPathfindingOctree::BatchInsert(const TArray<TSharedPtr<FOctreeEntry>>& Ent
 		Root->Insert(Entry);
 		EntriesByID.Add(Entry->EntryID, Entry);
 		
-		//TODO: REMOVE HARDCODED VALUE
-		if (NodesThatRequireEdgeUpdate.Num() >= 30)
+		if (NodesThatRequireEdgeUpdate.Num() >= UNavGridDeveloperSettings::GetEntryAddRecalcOptimizationCount())
 		{
 			MakeRequiredUpdates();
 		}
@@ -183,9 +179,10 @@ void FPathfindingOctree::Resize(const FBox& NewBounds, float NewBoxMinSize)
 	Extent = FVector::OneVector * (FMath::Max3(Extent.X, Extent.Y, Extent.Z));
 	Bounds = FBox(NewBounds.GetCenter() - Extent, NewBounds.GetCenter() + Extent);
 	
-	int32 NodeCount = static_cast<int32>(Extent.X / NewBoxMinSize);
-	++NodeCount;
-	BoxMinSize = Extent.X / NodeCount;
+	// int32 NodeCount = static_cast<int32>(Extent.X / NewBoxMinSize);
+	// ++NodeCount;
+	// BoxMinSize = Extent.X / NodeCount;
+	BoxMinSize = NewBoxMinSize;
 	Root = MakeShared<FOctreeNode>(Bounds, Bounds, this, BoxMinSize);
 	NodesByID.Add(Root->ID, Root);
 	

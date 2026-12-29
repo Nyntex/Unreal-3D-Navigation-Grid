@@ -3,8 +3,8 @@
 
 #include "NavGridWorldSubsystem.h"
 
-#include "Landscape.h"
 #include "NavigationGrid/LatentAction/LAMoveToLocationOrActor3D.h"
+#include "NavigationGrid/Settings/NavGridDeveloperSettings.h"
 #include "NavigationGrid/Volume/NavGridVolume.h"
 #include "Octree/AsyncPathfindingOctree.h"
 #include "Octree/OctreeEntry.h"
@@ -23,7 +23,14 @@ void UNavGridWorldSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
 	
-	OctreeThread = FAsyncPathfindingOctree::CreateAsyncPathfindingOctree(FBox(-FVector::OneVector, FVector::OneVector), MinSize);
+#if WITH_EDITOR
+	if (!GetWorld()->IsGameWorld())
+	{
+		return;
+	}
+#endif
+	
+	OctreeThread = FAsyncPathfindingOctree::CreateAsyncPathfindingOctree(FBox(-FVector::OneVector, FVector::OneVector), UNavGridDeveloperSettings::GetNavGridNodeMinSize());
 	
 	RegisterHandlers();
 }
@@ -317,7 +324,7 @@ void UNavGridWorldSubsystem::ResizeOctree()
 		return;
 	}
 	
-	OctreeThread = FAsyncPathfindingOctree::CreateAsyncPathfindingOctree(NewBounds, MinSize);
+	OctreeThread = FAsyncPathfindingOctree::CreateAsyncPathfindingOctree(NewBounds, UNavGridDeveloperSettings::GetNavGridNodeMinSize());
 }
 
 FBox UNavGridWorldSubsystem::GetOctreeBounds() const
@@ -330,8 +337,8 @@ FBox UNavGridWorldSubsystem::GetOctreeBounds() const
 	FVector AveragePosition = FVector::ZeroVector;
 	FVector Extents;
 	
-	float MaxPosition = 0.f;
-	float MinPosition = 0.f;
+	float MaxPosition = -FLT_MAX;
+	float MinPosition = FLT_MAX;
 	
 	for (ANavGridVolume* Volume : RegisteredVolumes)
 	{
@@ -359,9 +366,11 @@ FBox UNavGridWorldSubsystem::GetOctreeBounds() const
 	AveragePosition = (AveragePosition / RegisteredVolumes.Num());
 	
 	FVector MaxExtent = FVector(FMath::Max(abs(MinPosition), abs(MaxPosition)));
+	MaxExtent *= 0.5f;
 	
 	return FBox(AveragePosition - MaxExtent, 
 		AveragePosition + MaxExtent);
+	//return FBox(FVector(MaxPosition), FVector(MinPosition));
 }
 
 void UNavGridWorldSubsystem::VisualizeOctree()

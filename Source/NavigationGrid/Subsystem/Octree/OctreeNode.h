@@ -53,7 +53,9 @@ struct FOctreeNode
 	bool operator==(const FOctreeNode& Other) const;
 	FOctreeNode* GetNodeFromLocation(const FVector& Position);
 	
-	//"Is better" operator
+	//compare operator override for std::priority_queue
+	
+	//"is better" operator
 	bool operator>(const FOctreeNode& Other) const
 	{
 		return fCost < Other.fCost;
@@ -66,7 +68,7 @@ struct FOctreeNode
 	}
 	
 protected:
-	bool Subdivide();
+	bool TrySubdivide();
 	bool TryCollapse();
 	int32 GetAmountOfChildrenWithEntries() const;
 	bool AllChildrenHaveEntries() const;
