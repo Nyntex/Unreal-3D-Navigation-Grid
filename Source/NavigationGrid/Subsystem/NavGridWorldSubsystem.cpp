@@ -3,6 +3,7 @@
 
 #include "NavGridWorldSubsystem.h"
 
+#include "Landscape.h"
 #include "NavigationGrid/LatentAction/LAMoveToLocationOrActor3D.h"
 #include "NavigationGrid/Volume/NavGridVolume.h"
 #include "Octree/AsyncPathfindingOctree.h"
@@ -21,6 +22,10 @@ UNavGridWorldSubsystem* UNavGridWorldSubsystem::Get(const UObject* WorldContextO
 void UNavGridWorldSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
+	
+	OctreeThread = FAsyncPathfindingOctree::CreateAsyncPathfindingOctree(FBox(-FVector::OneVector, FVector::OneVector), MinSize);
+	
+	RegisterHandlers();
 }
 
 void UNavGridWorldSubsystem::Deinitialize()
@@ -34,6 +39,8 @@ void UNavGridWorldSubsystem::Deinitialize()
 	{
 		OctreeThread.AsyncOctree = nullptr;
 	}
+	
+	UnregisterHandlers();
 	
 	Super::Deinitialize();
 }
@@ -465,6 +472,53 @@ FVector UNavGridWorldSubsystem::GetRandomPositionInOctreeBounds() const
 	float RandomZ = FMath::RandRange(OctreeBounds.Min.Z, OctreeBounds.Max.Z);
 	
 	return FVector(RandomX, RandomY, RandomZ);
+}
+
+void UNavGridWorldSubsystem::RegisterHandlers()
+{
+	UWorld* World = GetWorld();
+	if (!IsValid(World))
+	{
+		return;
+	}
+	
+	{
+		//this event is called whenever an actor is loaded or spawned
+		auto Handler = FOnPostRegisterAllActorComponents::FDelegate::CreateUObject(this, &UNavGridWorldSubsystem::OnPostRegisterAllActorComponents);
+		PostRegisterAllActorComponentsHandle = World->AddOnPostRegisterAllActorComponentsHandler(Handler);
+	}
+}
+
+void UNavGridWorldSubsystem::UnregisterHandlers()
+{
+	UWorld* World = GetWorld();
+	if (!IsValid(World))
+	{
+		return;
+	}
+	
+	World->RemoveOnPostRegisterAllActorComponentsHandler(PostRegisterAllActorComponentsHandle);
+	PostRegisterAllActorComponentsHandle.Reset();
+}
+
+void UNavGridWorldSubsystem::OnPostRegisterAllActorComponents(AActor* Actor)
+{
+	if (!IsValid(Actor) ||
+		!IsValid(Actor->GetRootComponent()) ||
+		!IsOctreeThreadValid())
+	{
+		return;
+	}
+	
+	if (Actor->GetRootComponent()->CanEverAffectNavigation() && 
+		!Actor->IsRootComponentMovable())
+	{
+		FVector Origin;
+		FVector Extent;
+		Actor->GetActorBounds(true, Origin, Extent);
+		AddEntryToOctree(Origin, Extent);
+		DrawDebugBox(GetWorld(), Origin, Extent, FColor::Red, true);
+	}
 }
 
 bool UNavGridWorldSubsystem::IsOctreeThreadValid() const

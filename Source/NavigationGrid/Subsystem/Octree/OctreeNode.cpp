@@ -347,8 +347,9 @@ bool FOctreeNode::IsPositionInBounds(const FVector& Position) const
 
 bool FOctreeNode::IsBoundsSmallestPossible() const
 {
-	return Bounds.GetExtent().X > MinEdgeSize &&
-		Bounds.GetExtent().X / 2.f < MinEdgeSize;
+	float Extent = Bounds.GetExtent().X;
+	return Extent <= MinEdgeSize &&
+		Extent / 2.f <= MinEdgeSize;
 }
 
 int32 FOctreeNode::GetChildIndex(const FVector& Position, const FBox& NodeBounds)

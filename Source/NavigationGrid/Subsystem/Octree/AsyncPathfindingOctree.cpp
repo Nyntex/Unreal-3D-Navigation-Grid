@@ -41,6 +41,7 @@ uint32 FAsyncPathfindingOctree::Run()
 		{
 			FScopeLock Lock(&CalculationLock);
 			Octree->Resize(InternalPendingResizeBounds, Octree->BoxMinSize);
+			InternalPendingResizeBounds = FBox();
 		}
 		
 		FScopeLock Lock(&CalculationLock);
@@ -202,8 +203,11 @@ void FAsyncPathfindingOctree::CopyPendingEntries()
 	InternalPendingUpdateEntries.Append(PendingUpdateEntries);
 	PendingUpdateEntries.Empty();
 	
-	InternalPendingResizeBounds = PendingResizeBounds;
-	PendingResizeBounds = FBox();
+	if (PendingResizeBounds.IsValid)
+	{
+		InternalPendingResizeBounds = PendingResizeBounds;
+		PendingResizeBounds = FBox();
+	}
 }
 
 

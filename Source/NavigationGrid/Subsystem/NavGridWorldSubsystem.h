@@ -5,7 +5,6 @@
 #include "NavigationGrid/AsyncAction/AAMoveToLocationOrActor3D.h"
 #include "NavigationGrid/Interfaces/NavGridPathfindRequester.h"
 #include "Octree/AsyncPathfindingOctreeThread.h"
-#include "Octree/PathfindingOctree.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "NavGridWorldSubsystem.generated.h"
 
@@ -20,7 +19,7 @@ class NAVIGATIONGRID_API UNavGridWorldSubsystem : public UWorldSubsystem
 public:
 	UFUNCTION(BlueprintCallable, meta=(WorldContext=WorldContext))
 	static UNavGridWorldSubsystem* Get(const UObject* WorldContext);
-	
+
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 	virtual void Deinitialize() override;
 	
@@ -68,6 +67,13 @@ public:
 	FVector GetRandomPositionInOctreeBounds() const;
 	
 protected:
+	void RegisterHandlers();
+	void UnregisterHandlers();
+	
+	//Add all spawned actors/components to the octree if relevant
+	UFUNCTION()
+	void OnPostRegisterAllActorComponents(AActor* Actor);
+	
 	void CancelAsyncActionForPawn(APawn const* Pawn);
 	void CancelLatentActionForPawn(APawn* Pawn);
 	
@@ -91,14 +97,16 @@ protected:
 	
 	uint32 NextRequestID = 0;
 	TMap<uint32, TScriptInterface<INavGridPathfindRequester>> RequesterMap{};
-	
+
 	void ResizeOctree();
 	FBox GetOctreeBounds() const;
-	float MinSize = 125;
+	float MinSize = 100;
 	
 	int32 Counter;
 	
 	FAsyncPathfindingOctreeThread OctreeThread;
+	
+	FDelegateHandle PostRegisterAllActorComponentsHandle;
 	
 	bool IsOctreeThreadValid() const;
 };

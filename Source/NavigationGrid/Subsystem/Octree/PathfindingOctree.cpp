@@ -15,9 +15,10 @@ FPathfindingOctree::FPathfindingOctree(const FBox& InBounds, float InBoxMinSize)
 	Extent = FVector::OneVector * (FMath::Max3(Extent.X, Extent.Y, Extent.Z));
 	Bounds = FBox(InBounds.GetCenter() - Extent, InBounds.GetCenter() + Extent);
 	
-	int32 NodeCount = static_cast<int32>(Extent.X / InBoxMinSize);
-	++NodeCount;
-	BoxMinSize = Extent.X / NodeCount;
+	// int32 NodeCount = static_cast<int32>(Extent.X / InBoxMinSize);
+	// ++NodeCount;
+	// BoxMinSize = Extent.X / NodeCount;
+	BoxMinSize = InBoxMinSize;
 	Root = MakeShared<FOctreeNode>(Bounds, Bounds, this, BoxMinSize);
 	NodesByID.Add(Root->ID, Root);
 	RecalculateEmptyNodesAndEdges(*Root, true);
@@ -33,7 +34,15 @@ void FPathfindingOctree::BatchInsert(const TArray<uint32>& InIDs, const TArray<F
 	
 	for (int32 i = 0; i < InIDs.Num(); ++i)
 	{
-		Root->Insert(MakeShared<FOctreeEntry>(InIDs[i], Positions[i], this));
+		TSharedPtr<FOctreeEntry> Entry = MakeShared<FOctreeEntry>(InIDs[i], Positions[i], this);
+		Root->Insert(Entry);
+		EntriesByID.Add(InIDs[i], Entry);
+		
+		//TODO: REMOVE HARDCODED VALUE
+		if (NodesThatRequireEdgeUpdate.Num() >= 30)
+		{
+			MakeRequiredUpdates();
+		}
 	}
 	
 	MakeRequiredUpdates();
@@ -45,7 +54,13 @@ void FPathfindingOctree::BatchInsert(const TArray<TSharedPtr<FOctreeEntry>>& Ent
 	
 	for (const TSharedPtr<FOctreeEntry>& Entry : Entries)
 	{
+		if (!Entry.IsValid())
+		{
+			continue;
+		}
+		
 		Root->Insert(Entry);
+		EntriesByID.Add(Entry->EntryID, Entry);
 		
 		//TODO: REMOVE HARDCODED VALUE
 		if (NodesThatRequireEdgeUpdate.Num() >= 30)
@@ -55,20 +70,27 @@ void FPathfindingOctree::BatchInsert(const TArray<TSharedPtr<FOctreeEntry>>& Ent
 	}
 	
 	MakeRequiredUpdates();
-	
 }
 
 void FPathfindingOctree::Insert(const uint32 ID, const FVector& Position)
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE_STR("FPathfindingOctree::Insert - Id and Position");
-	Root->Insert(MakeShared<FOctreeEntry>(ID, Position, this));
+	TSharedPtr<FOctreeEntry> Entry = MakeShared<FOctreeEntry>(ID, Position, this);
+	Root->Insert(Entry);
+	EntriesByID.Add(ID, Entry);
 	MakeRequiredUpdates();
 }
 
 void FPathfindingOctree::Insert(const TSharedPtr<FOctreeEntry>& Entry)
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE_STR("FPathfindingOctree::Insert - Entry");
+	if (!Entry.IsValid())
+	{
+		return;
+	}
+	
 	Root->Insert(Entry);
+	EntriesByID.Add(Entry->EntryID, Entry);
 	MakeRequiredUpdates();
 }
 
@@ -157,7 +179,7 @@ void FPathfindingOctree::Resize(const FBox& NewBounds, float NewBoxMinSize)
 	Root.Reset();
 	NodesByID.Empty(NodesByID.Num());
 	
-	FVector Extent = Bounds.GetExtent();
+	FVector Extent = NewBounds.GetExtent();
 	Extent = FVector::OneVector * (FMath::Max3(Extent.X, Extent.Y, Extent.Z));
 	Bounds = FBox(NewBounds.GetCenter() - Extent, NewBounds.GetCenter() + Extent);
 	
@@ -169,7 +191,12 @@ void FPathfindingOctree::Resize(const FBox& NewBounds, float NewBoxMinSize)
 	
 	for (const TSharedPtr<FOctreeEntry>& Entry : AllEntries)
 	{
-		Root->Insert(Entry->EntryID, Entry->Position);
+		if (!Entry.IsValid())
+		{
+			continue;
+		}
+		
+		Root->Insert(Entry);
 	}
 	
 	RecalculateEmptyNodesAndEdges(*Root, true);
@@ -435,7 +462,30 @@ void FPathfindingOctree::AddEdge(const FOctreeNode& InNodeA, const FOctreeNode& 
 TArray<TSharedPtr<FOctreeEntry>> FPathfindingOctree::GetAllEntries()
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE_STR("FPathfindingOctree::GetAllEntries");
-	return Root->GetAllEntries();
+	TArray<TSharedPtr<FOctreeEntry>> Array;
+	Array.Reserve(EntriesByID.Num());
+	
+	TArray<uint32> InvalidIDs;
+	InvalidIDs.Reserve(EntriesByID.Num());
+	
+	for (const TPair<uint32, TSharedPtr<FOctreeEntry>>& EntryPair : EntriesByID)
+	{
+		if (!EntryPair.Value.IsValid())
+		{
+			InvalidIDs.Add(EntryPair.Key);
+		}
+		else
+		{
+			Array.Add(EntryPair.Value);
+		}
+	}
+	
+	for (uint32 InvalidID : InvalidIDs)
+	{
+		EntriesByID.Remove(InvalidID);
+	}
+	
+	return Array;
 }
 
 void FPathfindingOctree::RecalculateEmptyNodesAndEdges(FOctreeNode& Node, bool Init)
