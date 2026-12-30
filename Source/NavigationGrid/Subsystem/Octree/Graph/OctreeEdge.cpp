@@ -1,9 +1,7 @@
-﻿// Fill out your copyright notice in the Description page of Project Settings.
-
+﻿// Copyright (c) 2026, Floyd Seiffert
 
 #include "OctreeEdge.h"
-
-#include "OctreeGraphNode.h"
+#include "NavigationGrid/Subsystem/Octree/OctreeNode.h"
 
 bool FOctreeEdge::IsValid() const
 {

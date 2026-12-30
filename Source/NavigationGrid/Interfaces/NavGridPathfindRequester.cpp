@@ -1,7 +1,4 @@
-﻿// Fill out your copyright notice in the Description page of Project Settings.
+﻿// Copyright (c) 2026, Floyd Seiffert
 
 
 #include "NavGridPathfindRequester.h"
-
-
-// Add default functionality here for any INavGridPathfindRequester functions that are not pure virtual.
